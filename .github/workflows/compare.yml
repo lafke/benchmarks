@@ -99,7 +99,6 @@ jobs:
         corpus: ${{ fromJSON(needs.plan.outputs.corpora) }}
     env:
       GH_TOKEN: ${{ github.token }}
-      INSTALL_DIR: ${{ runner.temp }}/lafke-bin
       BASE: ${{ needs.plan.outputs.base }}
       HEAD_REF: ${{ needs.plan.outputs.head }}
       RUNS: ${{ inputs.runs || '5' }}
@@ -112,6 +111,7 @@ jobs:
           cache: false
       - name: Install lafke
         env:
+          INSTALL_DIR: ${{ runner.temp }}/lafke-bin # the runner context is not available in a job-level env
           VERSION: ${{ inputs.lafke-version }}
         run: |
           set -euo pipefail
