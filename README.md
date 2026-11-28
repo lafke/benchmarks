@@ -40,7 +40,9 @@ go run ./cmd/bench -base 12 -head 15     # two given results
 At least one of `-base` and `-head` is required; the one you leave out is the latest result. Naming
 `latest` for both, or the same result twice, is an error. The comparison prints the change in TP,
 FP, FN, TN, recall, precision, F1 and J, and in median time and memory where both results have
-them, for the corpora both results hold. Timings only compare when both come from the same
+them, for the corpora both results hold. The time column gives a rough verdict (faster, slower or
+about the same, with the percentage and the factor) and a total over the corpora; "about the same"
+means within 10% or within the spread of the runs. Timings only compare when both come from the same
 machine, and a corpus at a different revision is flagged because it scores other cases.
 
 In GitHub Actions, use **Actions > Compare engines > Run workflow**. It runs the benchmark again

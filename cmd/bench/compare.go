@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -124,6 +125,22 @@ func signed(v float64, f string) string {
 	return s
 }
 
+// timeChange describes the change in time from a to b roughly: the percentage and the speedup, or
+// "about the same" when it is within 10% or within the spread of the runs, which is noise.
+func timeChange(a, b stats) string {
+	if a.Median <= 0 || b.Median <= 0 {
+		return "–"
+	}
+	change := 100 * (b.Median - a.Median) / a.Median
+	if math.Abs(change) < 10 || math.Abs(b.Median-a.Median) <= math.Hypot(a.Stdev, b.Stdev) {
+		return fmt.Sprintf("about the same (%s%%)", signed(change, "%.0f"))
+	}
+	if change < 0 {
+		return fmt.Sprintf("faster, ×%.1f (%s%%)", a.Median/b.Median, signed(change, "%.0f"))
+	}
+	return fmt.Sprintf("slower, ×%.1f (%s%%)", b.Median/a.Median, signed(change, "%.0f"))
+}
+
 func pctDelta(a, b float64) string {
 	return fmt.Sprintf("%s → %s (%s pp)", pct(a), pct(b), signed(100*(b-a), "%.2f"))
 }
@@ -194,17 +211,28 @@ func compareMarkdown(a, b stored) string {
 		timed = timed || (ia[n].Wall != nil && ib[n].Wall != nil)
 	}
 	if timed {
-		fmt.Fprintf(&s, "\n### Speed and memory\n\n| Corpus | Median (s) | Peak memory (MiB) |\n| --- | --- | --- |\n")
+		fmt.Fprintf(&s, "\n### Speed and memory\n\n| Corpus | Median (s) | Time | Peak memory (MiB) |\n| --- | --- | --- | --- |\n")
+		var totalA, totalB stats
+		totals := 0
 		for _, n := range common {
 			ca, cb := ia[n], ib[n]
 			if ca.Wall == nil || cb.Wall == nil {
 				continue
 			}
-			fmt.Fprintf(&s, "| `%s` | %.2f → %.2f (%s) | %.0f → %.0f (%s) |\n", n,
-				ca.Wall.Median, cb.Wall.Median, signed(cb.Wall.Median-ca.Wall.Median, "%.2f"),
+			totals++
+			totalA.Median += ca.Wall.Median
+			totalB.Median += cb.Wall.Median
+			totalA.Stdev = math.Hypot(totalA.Stdev, ca.Wall.Stdev)
+			totalB.Stdev = math.Hypot(totalB.Stdev, cb.Wall.Stdev)
+			fmt.Fprintf(&s, "| `%s` | %.2f → %.2f (%s) | %s | %.0f → %.0f (%s) |\n", n,
+				ca.Wall.Median, cb.Wall.Median, signed(cb.Wall.Median-ca.Wall.Median, "%.2f"), timeChange(*ca.Wall, *cb.Wall),
 				ca.RSS.Median, cb.RSS.Median, signed(cb.RSS.Median-ca.RSS.Median, "%.0f"))
 		}
-		fmt.Fprintf(&s, "\nTimings from different machines or runs of different noise are not comparable; check the environment lines above.\n")
+		if totals > 1 {
+			fmt.Fprintf(&s, "| **all above** | %.2f → %.2f (%s) | %s | |\n", totalA.Median, totalB.Median,
+				signed(totalB.Median-totalA.Median, "%.2f"), timeChange(totalA, totalB))
+		}
+		fmt.Fprintf(&s, "\nTime is a rough guide: \"about the same\" means within 10%% or within the spread of the runs. Timings from different machines or runs of different noise are not comparable; check the environment lines above.\n")
 		if a.Env.OS != b.Env.OS || a.Env.Arch != b.Env.Arch || a.Env.CPUs != b.Env.CPUs {
 			notes = append(notes, "the two results were measured on different machines, so the timings do not compare")
 		}
