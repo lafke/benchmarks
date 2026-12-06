@@ -1,0 +1,507 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// A Lafke corpus tree export is what `corpus export --format tree` writes:
+//
+//	cases/<id>/<file paths>   the code of each case, and nothing else
+//	index.jsonl               what a tool may be told about a case: no label, weakness or split
+//	expectations.jsonl        the labels, kept apart from the code
+//	manifest.json             versions, configuration, counts, and the sha256 of every file
+//
+// loadExport reads one and refuses it unless the manifest and every hash in it hold.
+
+const (
+	manifestVersion = 1
+	schemaVersion   = 1
+)
+
+var (
+	caseIDRe    = regexp.MustCompile(`^c-[0-9a-f]{20}$`)
+	corpusCWERe = regexp.MustCompile(`^CWE-[0-9]+$`)
+	sha256Re    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	statuses    = []string{"vulnerable", "safe", "unknown"}
+	scoredIn    = []string{"development", "regression", "evaluation"}
+	rootFiles   = []string{"index.jsonl", "expectations.jsonl"}
+)
+
+// exportManifest is the part of manifest.json that the benchmark reads. The holdout key id is
+// deliberately not decoded: nothing here can carry it into a result.
+type exportManifest struct {
+	ManifestVersion  int    `json:"manifest_version"`
+	Kind             string `json:"kind"`
+	Format           string `json:"format"`
+	CorpusVersion    string `json:"corpus_version"`
+	SchemaVersion    int    `json:"schema_version"`
+	GeneratorVersion string `json:"generator_version"`
+	TemplateVersion  int    `json:"template_version"`
+	SourceRevision   struct {
+		Git   *string `json:"git"`
+		Dirty *bool   `json:"dirty"`
+	} `json:"source_revision"`
+	Config     map[string]any `json:"config"`
+	ConfigHash string         `json:"config_hash"`
+	Seed       *int64         `json:"seed"`
+	Holdout    struct {
+		Included bool `json:"included"`
+	} `json:"holdout"`
+	Splits map[string]int `json:"splits"`
+	Counts struct {
+		Cases    *int           `json:"cases"`
+		Files    int            `json:"files"`
+		ByStatus map[string]int `json:"by_status"`
+	} `json:"counts"`
+	Files []exportFile `json:"files"`
+}
+
+type exportFile struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`
+	Cases  *int   `json:"cases,omitempty"`
+}
+
+type entrypoint struct {
+	File     string `json:"file"`
+	Function string `json:"function"`
+	Kind     string `json:"kind"`
+}
+
+type caseLocation struct {
+	ID        string `json:"id"`
+	Role      string `json:"role"`
+	File      string `json:"file"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+}
+
+// exportedCase is one case: the index record (what a tool may know) joined with its expectation
+// (what only the scorer may know).
+type exportedCase struct {
+	ID          string
+	Framework   string
+	Language    string
+	Entrypoints []entrypoint
+	Files       []string // paths relative to the case directory
+
+	CWE       string
+	Category  string
+	Status    string
+	Expected  []caseLocation // the locations the label is about
+	LabelBase string
+	PairID    string
+	ParentID  string
+	Split     string
+}
+
+// Generation is how the case was made: written by a template, or derived from a parent.
+func (c *exportedCase) Generation() string {
+	if c.ParentID == "" {
+		return "template"
+	}
+	return "transformation"
+}
+
+type treeExport struct {
+	Dir         string
+	Manifest    exportManifest
+	ManifestSHA string // sha256 of manifest.json
+	FilesDigest string // see filesDigest
+	Cases       []*exportedCase
+	byID        map[string]*exportedCase
+}
+
+type indexRecord struct {
+	ID          string       `json:"id"`
+	Language    string       `json:"language"`
+	Framework   string       `json:"framework"`
+	Entrypoints []entrypoint `json:"entrypoints"`
+	Files       []string     `json:"files"`
+}
+
+type expectationRecord struct {
+	ID        string         `json:"id"`
+	CWE       string         `json:"cwe"`
+	Category  string         `json:"category"`
+	Status    string         `json:"status"`
+	Expected  []string       `json:"expected_locations"`
+	Locations []caseLocation `json:"locations"`
+	LabelBase string         `json:"label_basis"`
+	PairID    *string        `json:"pair_id"`
+	ParentID  *string        `json:"parent_id"`
+	Split     string         `json:"split"`
+}
+
+// filesDigest identifies the content of an export: the sha256 over one line per file of the
+// manifest, "<path> NUL <sha256> NUL <bytes> LF", in the order of the paths. Two exports with
+// the same digest hold the same bytes, whatever revision or machine wrote them.
+func filesDigest(files []exportFile) string {
+	sorted := slices.Clone(files)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
+	h := sha256.New()
+	for _, f := range sorted {
+		fmt.Fprintf(h, "%s\x00%s\x00%d\n", f.Path, f.SHA256, f.Bytes)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func sum(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+func hashFile(path string) (string, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	return hex.EncodeToString(h.Sum(nil)), n, err
+}
+
+func decodeLines[T any](data []byte, name string) ([]T, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var out []T
+	for {
+		var v T
+		if err := dec.Decode(&v); err == io.EOF {
+			return out, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("%s: record %d: %w", name, len(out)+1, err)
+		}
+		out = append(out, v)
+	}
+}
+
+// loadExport reads the tree export in dir and verifies it.
+func loadExport(dir string) (*treeExport, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	x := &treeExport{Dir: dir, ManifestSHA: sum(raw), byID: map[string]*exportedCase{}}
+	if err := json.Unmarshal(raw, &x.Manifest); err != nil {
+		return nil, fmt.Errorf("manifest.json: %w", err)
+	}
+	m := &x.Manifest
+	switch {
+	case m.ManifestVersion != manifestVersion:
+		return nil, fmt.Errorf("manifest.json: manifest_version %d is not supported (want %d)", m.ManifestVersion, manifestVersion)
+	case m.SchemaVersion != schemaVersion:
+		return nil, fmt.Errorf("manifest.json: schema_version %d is not supported (want %d)", m.SchemaVersion, schemaVersion)
+	case m.Kind != "export" || m.Format != "tree":
+		return nil, fmt.Errorf("manifest.json: kind %q and format %q: a tree export is needed (corpus export --format tree)", m.Kind, m.Format)
+	case m.Holdout.Included:
+		return nil, fmt.Errorf("manifest.json: the export includes holdout cases, which are never scored here: export without --include-holdout")
+	case !sha256Re.MatchString(m.ConfigHash):
+		return nil, fmt.Errorf("manifest.json: config_hash is not a sha256")
+	case m.Seed == nil:
+		return nil, fmt.Errorf("manifest.json: seed is missing")
+	case m.Counts.Cases == nil:
+		return nil, fmt.Errorf("manifest.json: counts.cases is missing")
+	}
+	if err := x.verifyFiles(); err != nil {
+		return nil, err
+	}
+	x.FilesDigest = filesDigest(m.Files)
+	if err := x.readCases(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// verifyFiles checks every file the manifest lists, and that the directory holds nothing else.
+func (x *treeExport) verifyFiles() error {
+	listed := map[string]bool{}
+	for _, f := range x.Manifest.Files {
+		if !validExportPath(f.Path) {
+			return fmt.Errorf("manifest.json: invalid path %q", f.Path)
+		}
+		if listed[f.Path] {
+			return fmt.Errorf("manifest.json: duplicate path %q", f.Path)
+		}
+		listed[f.Path] = true
+		if !sha256Re.MatchString(f.SHA256) {
+			return fmt.Errorf("%s: sha256 in the manifest is not a sha256", f.Path)
+		}
+		p := filepath.Join(x.Dir, filepath.FromSlash(f.Path))
+		info, err := os.Lstat(p)
+		if os.IsNotExist(err) {
+			return fmt.Errorf("%s: missing", f.Path)
+		} else if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s: not a regular file", f.Path)
+		}
+		got, n, err := hashFile(p)
+		if err != nil {
+			return err
+		}
+		if got != f.SHA256 || n != f.Bytes {
+			return fmt.Errorf("%s: sha256 %s (%d bytes) does not match the manifest (%s, %d bytes)", f.Path, got, n, f.SHA256, f.Bytes)
+		}
+	}
+	for _, name := range rootFiles {
+		if !listed[name] {
+			return fmt.Errorf("manifest.json: %s is not listed", name)
+		}
+	}
+	return filepath.WalkDir(x.Dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(x.Dir, p)
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() || rel == "manifest.json" {
+			return nil
+		}
+		if !listed[rel] {
+			return fmt.Errorf("%s: not in the manifest", rel)
+		}
+		return nil
+	})
+}
+
+// validExportPath accepts index.jsonl, expectations.jsonl, and cases/<id>/<relative path>.
+func validExportPath(p string) bool {
+	if !fs.ValidPath(p) || strings.Contains(p, `\`) {
+		return false
+	}
+	if slices.Contains(rootFiles, p) {
+		return true
+	}
+	parts := strings.SplitN(p, "/", 3)
+	return len(parts) == 3 && parts[0] == "cases" && caseIDRe.MatchString(parts[1])
+}
+
+func (x *treeExport) file(name string) *exportFile {
+	for i := range x.Manifest.Files {
+		if x.Manifest.Files[i].Path == name {
+			return &x.Manifest.Files[i]
+		}
+	}
+	return nil
+}
+
+func (x *treeExport) readCases() error {
+	idxData, err := os.ReadFile(filepath.Join(x.Dir, "index.jsonl"))
+	if err != nil {
+		return err
+	}
+	expData, err := os.ReadFile(filepath.Join(x.Dir, "expectations.jsonl"))
+	if err != nil {
+		return err
+	}
+	index, err := decodeLines[indexRecord](idxData, "index.jsonl")
+	if err != nil {
+		return err
+	}
+	expect, err := decodeLines[expectationRecord](expData, "expectations.jsonl")
+	if err != nil {
+		return err
+	}
+	for name, n := range map[string]int{"index.jsonl": len(index), "expectations.jsonl": len(expect)} {
+		if f := x.file(name); f.Cases == nil || *f.Cases != n {
+			return fmt.Errorf("%s: %d records, the manifest says %v", name, n, f.Cases)
+		}
+	}
+	if len(index) != len(expect) {
+		return fmt.Errorf("index.jsonl has %d cases and expectations.jsonl has %d", len(index), len(expect))
+	}
+	if *x.Manifest.Counts.Cases != len(index) {
+		return fmt.Errorf("manifest.json: counts.cases is %d, the export has %d", *x.Manifest.Counts.Cases, len(index))
+	}
+	onDisk := map[string][]string{}
+	for _, f := range x.Manifest.Files {
+		if rest, ok := strings.CutPrefix(f.Path, "cases/"); ok {
+			id, name, _ := strings.Cut(rest, "/")
+			onDisk[id] = append(onDisk[id], name)
+		}
+	}
+	for i, ix := range index {
+		e := expect[i]
+		if !caseIDRe.MatchString(ix.ID) {
+			return fmt.Errorf("index.jsonl: invalid id %q", ix.ID)
+		}
+		if ix.ID != e.ID {
+			return fmt.Errorf("record %d: index.jsonl has %s, expectations.jsonl has %s", i+1, ix.ID, e.ID)
+		}
+		if _, dup := x.byID[ix.ID]; dup {
+			return fmt.Errorf("duplicate case %s", ix.ID)
+		}
+		c := &exportedCase{
+			ID: ix.ID, Framework: ix.Framework, Language: ix.Language, Entrypoints: ix.Entrypoints,
+			Files: slices.Clone(ix.Files), CWE: e.CWE, Category: e.Category, Status: e.Status,
+			LabelBase: e.LabelBase, Split: e.Split,
+		}
+		if e.PairID != nil {
+			c.PairID = *e.PairID
+		}
+		if e.ParentID != nil {
+			c.ParentID = *e.ParentID
+		}
+		sort.Strings(c.Files)
+		want := slices.Clone(onDisk[c.ID])
+		sort.Strings(want)
+		if len(c.Files) == 0 || !slices.Equal(c.Files, want) {
+			return fmt.Errorf("case %s: index.jsonl lists %v but the manifest has files %v", c.ID, c.Files, want)
+		}
+		if err := c.check(e); err != nil {
+			return err
+		}
+		x.Cases = append(x.Cases, c)
+		x.byID[c.ID] = c
+	}
+	for _, c := range x.Cases {
+		if c.ParentID == "" {
+			continue
+		}
+		p := x.byID[c.ParentID]
+		switch {
+		case p == nil:
+			return fmt.Errorf("case %s: parent %s is not in the export", c.ID, c.ParentID)
+		case p.ParentID != "":
+			return fmt.Errorf("case %s: parent %s is itself derived", c.ID, c.ParentID)
+		}
+	}
+	return x.checkCounts()
+}
+
+// check validates the expectation of one case against its files.
+func (c *exportedCase) check(e expectationRecord) error {
+	if !slices.Contains(statuses, c.Status) {
+		return fmt.Errorf("case %s: unknown status %q", c.ID, c.Status)
+	}
+	if c.Split == "holdout" {
+		return fmt.Errorf("case %s is in the holdout split, which is never scored here", c.ID)
+	}
+	if !slices.Contains(scoredIn, c.Split) {
+		return fmt.Errorf("case %s: unknown split %q", c.ID, c.Split)
+	}
+	if !corpusCWERe.MatchString(c.CWE) {
+		return fmt.Errorf("case %s: cwe %q is not of the form CWE-<n>", c.ID, c.CWE)
+	}
+	if c.ParentID == c.ID {
+		return fmt.Errorf("case %s is its own parent", c.ID)
+	}
+	if len(e.Expected) == 0 {
+		return fmt.Errorf("case %s: no expected location", c.ID)
+	}
+	for _, id := range e.Expected {
+		i := slices.IndexFunc(e.Locations, func(l caseLocation) bool { return l.ID == id })
+		if i < 0 {
+			return fmt.Errorf("case %s: expected location %q is not in locations", c.ID, id)
+		}
+		l := e.Locations[i]
+		if !slices.Contains(c.Files, l.File) || l.StartLine < 1 || l.EndLine < l.StartLine {
+			return fmt.Errorf("case %s: location %q (%s:%d-%d) is not inside the case", c.ID, id, l.File, l.StartLine, l.EndLine)
+		}
+		c.Expected = append(c.Expected, l)
+	}
+	return nil
+}
+
+// checkCounts compares what the manifest says with what the records hold.
+func (x *treeExport) checkCounts() error {
+	status, splits := map[string]int{}, map[string]int{}
+	for _, c := range x.Cases {
+		status[c.Status]++
+		splits[c.Split]++
+	}
+	if !equalCounts(status, x.Manifest.Counts.ByStatus) {
+		return fmt.Errorf("manifest.json: counts.by_status %v, the export has %v", x.Manifest.Counts.ByStatus, status)
+	}
+	if !equalCounts(splits, x.Manifest.Splits) {
+		return fmt.Errorf("manifest.json: splits %v, the export has %v", x.Manifest.Splits, splits)
+	}
+	return nil
+}
+
+func equalCounts(a, b map[string]int) bool {
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	for k, v := range b {
+		if a[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+// corpusPin fixes what a corpora.json entry of kind lafke-corpus evaluates. The export is
+// accepted only if it matches: the same configuration and seed, and the same bytes.
+type corpusPin struct {
+	// Suite is the suite the corpus tool is asked to generate. It is only used to generate: an
+	// export given on the command line is identified by ConfigHash.
+	Suite         string `json:"suite"`
+	Seed          *int64 `json:"seed"`
+	ConfigHash    string `json:"config_hash"`
+	FilesDigest   string `json:"files_digest"`
+	Cases         int    `json:"cases"`
+	CorpusVersion string `json:"corpus_version"`
+}
+
+func (p *corpusPin) validate() error {
+	switch {
+	case p == nil:
+		return fmt.Errorf("pin is missing")
+	case p.Suite == "":
+		return fmt.Errorf("pin.suite is missing")
+	case p.Seed == nil:
+		return fmt.Errorf("pin.seed is missing")
+	case !sha256Re.MatchString(p.ConfigHash):
+		return fmt.Errorf("pin.config_hash must be a sha256")
+	case !sha256Re.MatchString(p.FilesDigest):
+		return fmt.Errorf("pin.files_digest must be a sha256")
+	case p.Cases < 1:
+		return fmt.Errorf("pin.cases must be positive")
+	case p.CorpusVersion == "":
+		return fmt.Errorf("pin.corpus_version is missing")
+	}
+	return nil
+}
+
+// checkPin refuses an export that is not the one pinned.
+func (x *treeExport) checkPin(p *corpusPin) error {
+	m := &x.Manifest
+	var diffs []string
+	if *m.Seed != *p.Seed {
+		diffs = append(diffs, fmt.Sprintf("seed is %d, pinned %d", *m.Seed, *p.Seed))
+	}
+	if m.ConfigHash != p.ConfigHash {
+		diffs = append(diffs, fmt.Sprintf("config_hash is %s, pinned %s", m.ConfigHash, p.ConfigHash))
+	}
+	if x.FilesDigest != p.FilesDigest {
+		diffs = append(diffs, fmt.Sprintf("files_digest is %s, pinned %s", x.FilesDigest, p.FilesDigest))
+	}
+	if len(x.Cases) != p.Cases {
+		diffs = append(diffs, fmt.Sprintf("cases is %d, pinned %d", len(x.Cases), p.Cases))
+	}
+	if m.CorpusVersion != p.CorpusVersion {
+		diffs = append(diffs, fmt.Sprintf("corpus_version is %s, pinned %s", m.CorpusVersion, p.CorpusVersion))
+	}
+	if len(diffs) > 0 {
+		return fmt.Errorf("the export is not the pinned one: %s", strings.Join(diffs, "; "))
+	}
+	return nil
+}
