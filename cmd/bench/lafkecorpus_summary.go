@@ -13,11 +13,15 @@ func shortDigest(d string) string {
 	return d
 }
 
+// sliceTable is a table with a row for each slice. It shows the false-positive rate too, which the
+// table of the other corpora leaves to the JSON.
 func sliceTable(first string, m map[string]*sliceStats) string {
 	var b strings.Builder
-	b.WriteString(accHeader(first, "Cases"))
+	fmt.Fprintf(&b, "| %s | Cases | TP | FP | FN | TN | Recall | Precision | FPR | F1 | J |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n", first)
 	for _, k := range sortedKeys(m) {
-		fmt.Fprintf(&b, "| `%s` | %d | %s |\n", k, m[k].Cases, accRow(m[k].counts, true))
+		c := m[k]
+		fmt.Fprintf(&b, "| `%s` | %d | %d | %d | %d | %d | %s | %s | %s | %s | %s |\n", k, c.Cases, c.TP, c.FP, c.FN, c.TN,
+			pct(c.Recall), pct(c.Precision), pct(c.FPR), pct(c.F1), pct(c.Youden))
 	}
 	return b.String()
 }

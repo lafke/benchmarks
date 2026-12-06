@@ -37,6 +37,8 @@ func TestSummaryExplainsALafkeCorpusRun(t *testing.T) {
 	for _, want := range []string{
 		"Lafke corpus",
 		"`lafke-corpus-default`",
+		"| Split | Cases | TP | FP | FN | TN | Recall | Precision | FPR | F1 | J |",
+		"| `evaluation` | 3 | 1 | 1 | 0 | 1 | 100.00% | 50.00% | 50.00% | 66.67% | 50.00% |",
 		"| `development` |", "| `evaluation` |", // by split
 		"| `flask` |",                            // by framework
 		"| `template` |", "| `transformation` |", // by generation
