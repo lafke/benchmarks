@@ -156,6 +156,13 @@ type unknownStats struct {
 
 // corpusReport is what a Lafke corpus run reports beyond the accuracy table.
 type corpusReport struct {
+	// Source is where the export came from: "generated" from the pinned revision, or a
+	// "local-export" given on the command line.
+	Source string      `json:"source"`
+	Export *exportInfo `json:"export"`
+	// DiscrepanciesFile names the file of discrepancy records written next to the result.
+	DiscrepanciesFile string `json:"discrepancies_file,omitempty"`
+
 	// SafeUnscored is the number of safe cases without a finished analysis and without a
 	// finding: not true negatives, not false positives.
 	SafeUnscored int          `json:"safe_unscored"`
@@ -174,6 +181,8 @@ type corpusReport struct {
 	verdicts []*caseVerdict
 }
 
+func (lafkeCorpusSuite) tolerateFailures() {}
+
 func (s lafkeCorpusSuite) score(e *env, c *corpus, units []unit, res map[string]*unitResult) (*accuracy, error) {
 	acc, _, err := s.evaluate(e, c, units, res)
 	return acc, err
@@ -183,6 +192,11 @@ func (s lafkeCorpusSuite) score(e *env, c *corpus, units []unit, res map[string]
 func (lafkeCorpusSuite) evaluate(e *env, _ *corpus, units []unit, res map[string]*unitResult) (*accuracy, *corpusReport, error) {
 	t := newTally(true)
 	rep := &corpusReport{}
+	if len(units) > 0 {
+		if m, ok := units[0].Meta.(*corpusUnit); ok {
+			rep.Source, rep.Export = m.export.Source, m.export.info()
+		}
+	}
 	for _, u := range units {
 		m, ok := u.Meta.(*corpusUnit)
 		if !ok {

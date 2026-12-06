@@ -82,6 +82,25 @@ type suite interface {
 	score(e *env, c *corpus, units []unit, res map[string]*unitResult) (*accuracy, error)
 }
 
+// failureTolerant is implemented by a suite whose units are independent cases. When lafke fails
+// on one (it exits with an error, or its report cannot be read), that case has no findings and
+// is reported as not analyzed. For the other suites a failure stops the run.
+type failureTolerant interface{ tolerateFailures() }
+
+// evaluator is implemented by a suite that reports more than an accuracy.
+type evaluator interface {
+	evaluate(e *env, c *corpus, units []unit, res map[string]*unitResult) (*accuracy, *corpusReport, error)
+}
+
+// scoreCorpus scores a corpus with its suite, and returns its report if the suite has one.
+func scoreCorpus(e *env, c *corpus, units []unit, res map[string]*unitResult) (*accuracy, *corpusReport, error) {
+	if ev, ok := suites[c.Kind].(evaluator); ok {
+		return ev.evaluate(e, c, units, res)
+	}
+	acc, err := suites[c.Kind].score(e, c, units, res)
+	return acc, nil, err
+}
+
 var suites = map[string]suite{
 	"owasp-csv": owaspSuite{},
 	"cwe-csv":   cweCSVSuite{},

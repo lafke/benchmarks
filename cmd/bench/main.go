@@ -9,7 +9,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -41,6 +40,7 @@ type corpusResult struct {
 	RSS      *stats               `json:"peak_rss_mib,omitempty"`
 	Accuracy *accuracy            `json:"accuracy,omitempty"`
 	Samples  map[string][]float64 `json:"samples,omitempty"`
+	Report   *corpusReport        `json:"lafke_corpus,omitempty"` // what a suite reports beyond the accuracy
 }
 
 type result struct {
@@ -182,23 +182,13 @@ func run() error {
 	if err := parallel(len(queue), *jobs, func(k int) error {
 		jb := queue[k]
 		c, u := selected[jb.corpus], units[jb.corpus][jb.unit]
-		_, _, report, err := measure(*lafke, lafkeArgs(c, u.Dir), true, true, *unitTimeout)
-		if errors.Is(err, errTimeout) {
-			logf("%s/%s: timed out after %s, scored without findings", c.Name, u.Name, *unitTimeout)
-			mu.Lock()
-			results[jb.corpus][u.Name] = &unitResult{timedOut: true}
-			mu.Unlock()
-			return nil
-		}
+		_, tolerant := suites[c.Kind].(failureTolerant)
+		r, err := analyze(*lafke, c, u, *unitTimeout, tolerant)
 		if err != nil {
-			return fmt.Errorf("%s/%s: %w", c.Name, u.Name, err)
-		}
-		fs, inc, err := parseFindings(report, u.Prefix)
-		if err != nil {
-			return fmt.Errorf("%s/%s: %w", c.Name, u.Name, err)
+			return err
 		}
 		mu.Lock()
-		results[jb.corpus][u.Name] = &unitResult{findings: fs, incomplete: inc}
+		results[jb.corpus][u.Name] = r
 		done++
 		if done%25 == 0 || done == len(queue) {
 			logf("analyzed %d/%d units (%.0fs)", done, len(queue), time.Since(start).Seconds())
@@ -209,9 +199,17 @@ func run() error {
 		return err
 	}
 
+	if err := os.MkdirAll(*out, 0o755); err != nil {
+		return err
+	}
+	name := time.Now().UTC().Format("20060102T150405Z")
+	if len(only) == 1 {
+		name = only[0] + "-" + name
+	}
+
 	for i, c := range selected {
 		cr := corpusResult{Name: c.Name, Kind: c.Kind, Repo: c.Repo, Rev: c.Rev, Command: append([]string{*lafke}, c.Command...), Units: len(units[i])}
-		acc, err := suites[c.Kind].score(e, c, units[i], results[i])
+		acc, rep, err := scoreCorpus(e, c, units[i], results[i])
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
@@ -220,7 +218,14 @@ func run() error {
 				acc.TimedOut++
 			}
 		}
-		cr.Accuracy = acc
+		cr.Accuracy, cr.Report = acc, rep
+		if rep != nil {
+			// Next to the result, not in it: the records name every case that went wrong.
+			rep.DiscrepanciesFile = name + "." + c.Name + ".discrepancies.jsonl"
+			if err := writeDiscrepanciesFile(filepath.Join(*out, rep.DiscrepanciesFile), rep); err != nil {
+				return fmt.Errorf("%s: %w", c.Name, err)
+			}
+		}
 		logf("%s: TP %d FP %d FN %d TN %d, recall %.2f%%, precision %.2f%%, F1 %.2f%%",
 			c.Name, acc.TP, acc.FP, acc.FN, acc.TN, 100*acc.Recall, 100*acc.Precision, 100*acc.F1)
 
@@ -250,13 +255,6 @@ func run() error {
 		res.Corpora = append(res.Corpora, cr)
 	}
 
-	if err := os.MkdirAll(*out, 0o755); err != nil {
-		return err
-	}
-	name := time.Now().UTC().Format("20060102T150405Z")
-	if len(only) == 1 {
-		name = only[0] + "-" + name
-	}
 	path := filepath.Join(*out, name+".json")
 	enc, err := json.MarshalIndent(res, "", "  ")
 	if err != nil {

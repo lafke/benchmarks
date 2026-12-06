@@ -26,6 +26,8 @@ import (
 // loadExport reads one and refuses it unless the manifest and every hash in it hold.
 
 const (
+	sourceGenerated = "generated"    // generated from the pinned revision of the corpus tool
+	sourceLocal     = "local-export" // an export given on the command line
 	manifestVersion = 1
 	schemaVersion   = 1
 )
@@ -117,7 +119,9 @@ func (c *exportedCase) Generation() string {
 }
 
 type treeExport struct {
-	Dir         string
+	Dir string
+	// Source says where the export came from: sourceGenerated or sourceLocal.
+	Source      string
 	Manifest    exportManifest
 	ManifestSHA string // sha256 of manifest.json
 	FilesDigest string // see filesDigest
