@@ -66,6 +66,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # Only the lafke-corpus entry needs uv: it generates its cases with the Lafke corpus tool.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
       - name: Install lafke and the engine
         env:
           GH_TOKEN: ${{ github.token }} # the installer verifies the release attestation with gh
@@ -100,7 +104,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-${{ matrix.corpus }}
-          path: results/*.json
+          path: |
+            results/*.json
+            results/*.jsonl
           if-no-files-found: error
           retention-days: 1 # only handed to the summary job
 
@@ -125,4 +131,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-results
-          path: results/*.json
+          path: |
+            results/*.json
+            results/*.jsonl

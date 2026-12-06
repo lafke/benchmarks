@@ -109,6 +109,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # Only the lafke-corpus entry needs uv: it generates its cases with the Lafke corpus tool.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
       - name: Install lafke
         env:
           INSTALL_DIR: ${{ runner.temp }}/lafke-bin # the runner context is not available in a job-level env
