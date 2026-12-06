@@ -623,6 +623,23 @@
           "detail": "^(?:SSH \\(22\\) is|all ports are) open to any source over (?:TCP|any protocol)\\b"
         }
       }
+    },
+    {
+      "name": "lafke-corpus-default",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "3e776a4f870bf01d41dc357ab9b44f4ab0c71525",
+      "command": [
+        "sast"
+      ],
+      "pin": {
+        "suite": "default",
+        "seed": 0,
+        "config_hash": "7b0c48bbdd910f22c522e1a5e59fea66ae3277693e47346aba54437cb5e40662",
+        "files_digest": "659e03fa42985734c7240a33ba03100d9cb65e5c30b4f5387bc966079030182b",
+        "cases": 1008,
+        "corpus_version": "0.1.0"
+      }
     }
   ]
 }
