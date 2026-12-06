@@ -142,6 +142,14 @@ func (r *corpusReport) aggregate() {
 		slice(r.ByFramework, c.Framework).add(v)
 		slice(r.BySplit, c.Split).add(v)
 		slice(r.ByGeneration, c.Generation()).add(v)
+		if slices.ContainsFunc(v.Findings, func(m matchedFinding) bool { return m.Match == matchOff }) {
+			switch v.Outcome {
+			case outcomeFN:
+				r.Elsewhere.FN++
+			case outcomeTN:
+				r.Elsewhere.TN++
+			}
+		}
 		switch v.Analysis {
 		case analysisOK:
 			r.Analysis.Complete++

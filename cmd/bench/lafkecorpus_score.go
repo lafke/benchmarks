@@ -154,6 +154,11 @@ type unknownStats struct {
 	Flagged int `json:"flagged"`
 }
 
+type elsewhereStats struct {
+	FN int `json:"fn"`
+	TN int `json:"tn"`
+}
+
 // corpusReport is what a Lafke corpus run reports beyond the accuracy table.
 type corpusReport struct {
 	// Source is where the export came from: "generated" from the pinned revision, or a
@@ -169,6 +174,11 @@ type corpusReport struct {
 	Unknown      unknownStats `json:"unknown"`
 
 	Analysis analysisStats `json:"analysis"`
+	// Elsewhere counts the cases that have a finding of their weakness, but not at the expected
+	// location. A vulnerable case with one is still a FN, and a safe case with one still a TN: the
+	// location rule is strict, and these are the cases it decides. line_distance in the
+	// discrepancy records says how far each one is.
+	Elsewhere elsewhereStats `json:"finding_elsewhere"`
 
 	ByCWE        map[string]*sliceStats `json:"by_cwe"`
 	ByFramework  map[string]*sliceStats `json:"by_framework"`

@@ -176,3 +176,17 @@ func TestAFlaggedCaseIsDecidedEvenWhenNotFullyAnalyzed(t *testing.T) {
 		t.Fatalf("analysis %+v", a)
 	}
 }
+
+func TestFindingsElsewhereAreCountedApart(t *testing.T) {
+	elsewhere := func() *unitResult { return &unitResult{findings: []finding{f(89, 9, "app.py")}} }
+	_, rep := runSpecs(t, []spec{
+		{tcase{id: id(1), status: "vulnerable", pair: "p"}, elsewhere()},                                          // FN, the weakness is reported elsewhere
+		{tcase{id: id(2), status: "vulnerable", pair: "q"}, clean()},                                              // FN, nothing reported
+		{tcase{id: id(3), status: "vulnerable", pair: "r"}, &unitResult{findings: []finding{f(78, 3, "app.py")}}}, // FN, another weakness
+		{tcase{id: id(4), status: "safe", pair: "p"}, elsewhere()},                                                // TN, not a false positive
+		{tcase{id: id(5), status: "safe", pair: "q"}, clean()},
+	})
+	if got := rep.Elsewhere; got.FN != 1 || got.TN != 1 {
+		t.Fatalf("elsewhere %+v, want 1 and 1", got)
+	}
+}
