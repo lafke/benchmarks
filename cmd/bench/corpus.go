@@ -25,6 +25,8 @@ type corpus struct {
 	// count as finding it. A query that is not listed is not scored.
 	Queries      map[string][]string   `json:"queries,omitempty"`       // kics
 	QueryFilters map[string]kicsFilter `json:"query_filters,omitempty"` // kics
+	// Pin fixes the corpus tool output a lafke-corpus entry evaluates: configuration, seed and content.
+	Pin *corpusPin `json:"pin,omitempty"` // lafke-corpus
 }
 
 type corporaFile struct {
@@ -92,4 +94,7 @@ type env struct {
 	cache  string
 	groups cweGroups
 	sem    chan struct{} // limits concurrent git operations
+	// exports maps the name of a lafke-corpus entry to a local tree export that is evaluated
+	// instead of generating the corpus from its pinned revision.
+	exports map[string]string
 }
