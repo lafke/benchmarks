@@ -96,6 +96,8 @@ func summaryMarkdown(rs []result) string {
 		fmt.Fprintf(&b, "\nOnly corpora that are one tree are timed. Shared runners are noisy: compare runs of the same workflow, not other machines. Memory is the median peak resident set size.\n")
 	}
 
+	b.WriteString(lafkeCorpusMarkdown(corpora))
+
 	fmt.Fprintf(&b, "\n<details><summary>Accuracy by category</summary>\n")
 	for _, c := range corpora {
 		if a := c.Accuracy; a != nil {

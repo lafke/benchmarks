@@ -206,6 +206,10 @@ func compareMarkdown(a, b stored) string {
 		}
 	}
 
+	corpusMD, corpusNotes := lafkeCorpusCompare(ia, ib, common)
+	s.WriteString(corpusMD)
+	notes = append(notes, corpusNotes...)
+
 	timed := false
 	for _, n := range common {
 		timed = timed || (ia[n].Wall != nil && ib[n].Wall != nil)
