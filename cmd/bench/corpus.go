@@ -72,7 +72,8 @@ type unit struct {
 type unitResult struct {
 	findings   []finding
 	incomplete int
-	timedOut   bool // lafke did not finish in time; the unit has no findings
+	timedOut   bool   // lafke did not finish in time; the unit has no findings
+	failed     string // lafke failed on the unit (not a timeout), or its report could not be read; the unit has no findings
 }
 
 // suite fetches a corpus, splits it into units and scores the findings of every unit.
