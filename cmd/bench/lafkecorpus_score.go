@@ -161,6 +161,16 @@ type corpusReport struct {
 	SafeUnscored int          `json:"safe_unscored"`
 	Unknown      unknownStats `json:"unknown"`
 
+	Analysis analysisStats `json:"analysis"`
+
+	ByCWE        map[string]*sliceStats `json:"by_cwe"`
+	ByFramework  map[string]*sliceStats `json:"by_framework"`
+	BySplit      map[string]*sliceStats `json:"by_split"`
+	ByGeneration map[string]*sliceStats `json:"by_generation"`
+
+	Pairs       pairStats        `json:"pairs"`
+	Consistency consistencyStats `json:"consistency"`
+
 	verdicts []*caseVerdict
 }
 
@@ -200,5 +210,6 @@ func (lafkeCorpusSuite) evaluate(e *env, _ *corpus, units []unit, res map[string
 		}
 	}
 	slices.SortFunc(rep.verdicts, func(a, b *caseVerdict) int { return strings.Compare(a.Case.ID, b.Case.ID) })
+	rep.aggregate()
 	return t.result(), rep, nil
 }
