@@ -81,12 +81,17 @@ func run() error {
 	baseDir := flag.String("base-dir", "", "compare runs: a directory with the results of the run to start from (with -head-dir)")
 	headDir := flag.String("head-dir", "", "compare runs: a directory with the results of the run to compare to (with -base-dir)")
 	list := flag.Bool("list", false, "print the corpus names as a JSON array and exit")
-	var only multiFlag
+	var only, exportFlags multiFlag
 	flag.Var(&only, "only", "run only this corpus (repeatable)")
+	flag.Var(&exportFlags, "corpus-export", "evaluate this local Lafke corpus tree export for a lafke-corpus entry, as name=directory (repeatable); it must match the pin of the entry")
+	pinDir := flag.String("corpus-pin", "", "verify the Lafke corpus tree export in this directory, print the pin for corpora.json and exit")
 	flag.Parse()
 
 	if *merge != "" {
 		return mergeResults(*merge)
+	}
+	if *pinDir != "" {
+		return printPin(*pinDir)
 	}
 	if *history {
 		return printHistory(*out)
@@ -118,6 +123,15 @@ func run() error {
 			return fmt.Errorf("unknown corpus %q (have %s)", o, strings.Join(names, ", "))
 		}
 	}
+	exports, err := parseExportFlags(exportFlags)
+	if err != nil {
+		return err
+	}
+	for name := range exports {
+		if !slices.ContainsFunc(cfg.Corpora, func(c corpus) bool { return c.Name == name && c.Kind == kindLafkeCorpus }) {
+			return fmt.Errorf("-corpus-export: %q is not a %s corpus in %s", name, kindLafkeCorpus, *corporaFile)
+		}
+	}
 	if *runs < 0 || *jobs < 1 {
 		return fmt.Errorf("-runs must be 0 or more and -jobs at least 1")
 	}
@@ -140,7 +154,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	e := &env{cache: absCache, groups: newCWEGroups(cfg.CWEGroups), sem: make(chan struct{}, *jobs)}
+	e := &env{cache: absCache, groups: newCWEGroups(cfg.CWEGroups), sem: make(chan struct{}, *jobs), exports: exports}
 	res := result{
 		Date: time.Now().UTC().Format(time.RFC3339),
 		Env: environment{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(),

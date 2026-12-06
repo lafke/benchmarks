@@ -1,0 +1,129 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+const kindLafkeCorpus = "lafke-corpus"
+
+// check validates a lafke-corpus entry of corpora.json.
+func (lafkeCorpusSuite) check(c *corpus) error {
+	if c.Repo == "" {
+		return fmt.Errorf("repo is missing: it names where the corpus tool is fetched at rev")
+	}
+	return c.Pin.validate()
+}
+
+// prepare verifies the export, either the one given with -corpus-export or the one generated
+// from the pinned revision of the corpus tool, and makes every case a unit.
+func (lafkeCorpusSuite) prepare(e *env, c *corpus) ([]unit, error) {
+	dir, source := e.exports[c.Name], sourceLocal
+	if dir == "" {
+		var err error
+		if dir, err = e.generateExport(c); err != nil {
+			return nil, err
+		}
+		source = sourceGenerated
+	} else {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, err
+		}
+		dir = abs
+	}
+	units, x, err := e.openCorpus(c, dir)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	x.Source = source
+	if g := x.Manifest.SourceRevision.Git; source == sourceLocal && (g == nil || *g != c.Rev) {
+		// The content is the pinned content, so the scores are comparable; the history is not.
+		logf("%s: the local export was written by revision %s, the pin names %s", c.Name, valueOr(g, "unknown"), c.Rev)
+	}
+	return units, nil
+}
+
+func valueOr(s *string, other string) string {
+	if s == nil {
+		return other
+	}
+	return *s
+}
+
+// corpusToolCommands are the arguments of uv that generate the pinned configuration into gen,
+// check it, and export it as a tree. No holdout key is given: the corpus is public, and
+// the export is refused if it holds a holdout case.
+func corpusToolCommands(src, gen, export string, p *corpusPin) [][]string {
+	base := []string{"run", "--locked", "--project", src, "corpus"}
+	cmd := func(args ...string) []string { return append(append([]string{}, base...), args...) }
+	return [][]string{
+		cmd("generate", "--suite", p.Suite, "--seed", strconv.FormatInt(*p.Seed, 10), "--out", gen, "--quiet"),
+		cmd("validate", gen),
+		cmd("export", gen, "--format", "tree", "--out", export),
+	}
+}
+
+// generateExport returns the tree export of the pinned corpus, generating it into the cache from
+// the pinned revision of the corpus tool unless an export that matches the pin is already there.
+func (e *env) generateExport(c *corpus) (string, error) {
+	base := filepath.Join(e.cache, c.Name)
+	export := filepath.Join(base, "export")
+	if x, err := loadExport(export); err == nil && x.checkPin(c.Pin) == nil {
+		return export, nil
+	}
+	uv, err := exec.LookPath("uv")
+	if err != nil {
+		return "", fmt.Errorf("uv is needed to generate the corpus from %s (https://docs.astral.sh/uv/); or give an export with -corpus-export %s=<directory>", c.Repo, c.Name)
+	}
+	src, gen := filepath.Join(base, "source"), filepath.Join(base, "generated")
+	if err := e.fetchRepo(src, c.Repo, c.Rev, nil); err != nil {
+		return "", fmt.Errorf("%w (for a repository you cannot fetch, give an export with -corpus-export %s=<directory>)", err, c.Name)
+	}
+	for _, dir := range []string{gen, export} {
+		if err := os.RemoveAll(dir); err != nil {
+			return "", err
+		}
+	}
+	for _, args := range corpusToolCommands(src, gen, export, c.Pin) {
+		cmd := exec.Command(uv, args...)
+		cmd.Env = append(os.Environ(), "UV_NO_PROGRESS=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return "", fmt.Errorf("corpus %s: %w: %s", args[4], err, tail(string(out), 2000))
+		}
+	}
+	return export, nil
+}
+
+func tail(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) > n {
+		s = "…" + s[len(s)-n:]
+	}
+	return s
+}
+
+// pinText verifies the export in dir and returns the pin that names it, for corpora.json. The
+// suite is the one the default configuration uses; change it if the export was made with another.
+func pinText(dir string) (string, error) {
+	x, err := loadExport(dir)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.MarshalIndent(pinOf(x, "default"), "", "  ")
+	return string(b), err
+}
+
+func printPin(dir string) error {
+	text, err := pinText(dir)
+	if err != nil {
+		return err
+	}
+	fmt.Println(text)
+	return nil
+}

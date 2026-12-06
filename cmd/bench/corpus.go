@@ -55,6 +55,11 @@ func loadCorpora(path string) (*corporaFile, error) {
 		if len(c.Rev) != 40 {
 			return nil, fmt.Errorf("%s: corpus %q: rev must be a full 40-character commit hash", path, c.Name)
 		}
+		if ck, ok := suites[c.Kind].(checker); ok {
+			if err := ck.check(&c); err != nil {
+				return nil, fmt.Errorf("%s: corpus %q: %w", path, c.Name, err)
+			}
+		}
 	}
 	return &f, nil
 }
@@ -82,6 +87,9 @@ type suite interface {
 	score(e *env, c *corpus, units []unit, res map[string]*unitResult) (*accuracy, error)
 }
 
+// checker is implemented by a suite that has rules for its entries of corpora.json.
+type checker interface{ check(c *corpus) error }
+
 // failureTolerant is implemented by a suite whose units are independent cases. When lafke fails
 // on one (it exits with an error, or its report cannot be read), that case has no findings and
 // is reported as not analyzed. For the other suites a failure stops the run.
@@ -107,6 +115,8 @@ var suites = map[string]suite{
 	"juliet":    julietSuite{},
 	"vulnbench": vulnbenchSuite{},
 	"kics":      kicsSuite{},
+
+	kindLafkeCorpus: lafkeCorpusSuite{},
 }
 
 // env is what the suites share.
