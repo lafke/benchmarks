@@ -16,7 +16,9 @@ is public.
   what the kind needs) and `cwe_groups`, the CWEs that count as the same weakness.
 - `cmd/bench`: `main.go` runs the pipeline (fetch, analyze in parallel, score, time); one
   `suite_*.go` per kind of corpus fetches it, splits it into units and scores the findings;
-  `summary.go` writes the job summary and merges results.
+  `summary.go` writes the job summary and merges results. The `lafke-corpus` kind is in
+  `lafkecorpus_*.go`: reading and verifying an export, staging cases, generating from the pinned
+  revision, scoring, aggregates, discrepancy records and its part of the summary and comparison.
 - `README.md`: how to reproduce, the method, how to read results.
 
 ## Rules
@@ -35,6 +37,9 @@ is public.
 - Do not make timing runs parallel. Only accuracy scoring runs on the pool.
 - Do not claim another tool is slower or faster without the command, the version and the
   machine used for both.
+- For `lafke-corpus`: never pass an expectation to lafke, never treat `unknown` as `safe`, never count a
+  failed or incomplete analysis as a TN, and never change an expectation to match a result. Refuse any
+  export with holdout cases, and never write a holdout key id into a result.
 - Keep the method in `README.md` in sync with `cmd/bench`.
 - Use only the Go standard library, with no CGO.
 - Before committing a change to `cmd/bench`, run `gofmt -l cmd` (must print nothing),
