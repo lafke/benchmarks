@@ -1,1 +1,7 @@
 .cache/
+# Local output of `go run ./cmd/bench`; measured numbers are not committed.
+results/
+# Binaries from `go build` in the repository root.
+/bench
+/bench.exe
+.DS_Store
