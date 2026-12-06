@@ -126,3 +126,31 @@ esac
 		})
 	}
 }
+
+func TestAResultNeverHoldsTheHoldoutKeyId(t *testing.T) {
+	dir := writeExport(t, basic(), func(m map[string]any) {
+		m["holdout"] = map[string]any{"key_id": "key-id-that-must-not-leak", "included": false}
+		m["config"].(map[string]any)["holdout_key_id"] = "key-id-that-must-not-leak"
+	})
+	x, err := loadExport(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var units []unit
+	for _, c := range x.Cases {
+		units = append(units, unit{Name: c.ID, Meta: &corpusUnit{x, c}})
+	}
+	_, rep, err := (lafkeCorpusSuite{}).evaluate(&env{groups: testGroups()}, nil, units, map[string]*unitResult{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	b, _ := json.Marshal(rep)
+	buf.Write(b)
+	if err := writeDiscrepancies(&buf, rep.discrepancies()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "key-id-that-must-not-leak") {
+		t.Fatalf("the key id is in the output: %s", buf.String())
+	}
+}
