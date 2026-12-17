@@ -13,10 +13,10 @@ on:
         description: Comma-separated corpus names to run (empty for all of the tier)
         default: ""
       tier:
-        description: Which corpora are listed. Empty is the default set that runs on a schedule; extended adds the suites by purpose and language, full the large ones, all everything
+        description: Which corpora are listed. default is the set that runs on a schedule; extended adds the suites by purpose and language, full the large ones, all everything
         type: choice
-        options: ["", extended, full, all]
-        default: ""
+        options: [default, extended, full, all]
+        default: default
   # Sent by lafke/engine-releases once a new engine release is published.
   repository_dispatch:
     types: [engine-release]
