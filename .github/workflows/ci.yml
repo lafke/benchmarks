@@ -1,0 +1,37 @@
+name: CI
+
+# Checks the benchmark program itself. It runs no benchmark: the tests use synthetic corpora and
+# fake tools, so it needs no lafke, no engine and no network.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Format, vet and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false # no dependencies to cache
+      - name: gofmt
+        run: |
+          set -euo pipefail
+          unformatted=$(gofmt -l cmd)
+          if [ -n "$unformatted" ]; then
+            echo "not formatted:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: go vet for Windows
+        run: GOOS=windows go vet ./...
+      - name: go test
+        run: go test ./...
