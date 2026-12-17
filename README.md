@@ -341,20 +341,133 @@ To repeat a run, take the entry of `corpora.json` and the versions the result na
 command, and compare the two results; for the same conditions the accuracy is the same, apart from
 analyses that time out.
 
+## Other tools and cross-tool comparison
+
+`-tool` selects what is evaluated: `lafke` (the default), `semgrep` or `codeql`. The other tools read
+only the `lafke-corpus` entries. Each tool is behind an adapter that starts it on one case and turns its
+report into findings with a file, a line and CWEs, so every tool is scored by the same code, with the
+same location rule and the same CWE groups.
+
+| Tool | Command | CWEs come from | Reads |
+| --- | --- | --- | --- |
+| `lafke` | `lafke <command> <dir> --format json` | the title of the finding | what its engine reads |
+| `semgrep` | `semgrep scan --json --metrics=off --config <rules> .` | `metadata.cwe` of the rule | the ten languages and IaC the rules cover |
+| `codeql` | `codeql database create`, then `database analyze` to SARIF | the `external/cwe` tags of the rule | Python, JavaScript, TypeScript, Go, Java, Kotlin, C# and Ruby; no PHP and no IaC |
+
+A tool is given the directory of the case, the file names' prefix and the language of the files, and
+nothing else. A language a tool does not read is `unsupported`: the tool is not run, and the case is
+neither a miss nor a clean result. A failed run, a timeout and a run with errors are recorded as such,
+and the run goes on.
+
+`-tools file.json` sets the executable, the version the tool must report and its rules; see
+[`tools.json`](tools.json). A different version stops the run. Semgrep has no implicit rule set: give
+`config` (rule files or registry ids; a run with these is recorded as `unpinned`) or `rules`, a
+repository at a full commit, which is fetched into `.cache/` when the run starts and is not copied here.
+The rules keep their own license; check it before you run them. CodeQL uses the
+security-extended suite of the pack of the language that ships with the CLI, so the CLI version pins
+the queries, or `queries` names a suite.
+
+```sh
+go run ./cmd/bench -tool semgrep -tools tools.json -only lafke-corpus-smoke -runs 0 -out results/semgrep
+go run ./cmd/bench -only lafke-corpus-smoke -runs 0 -out results/lafke
+go run ./cmd/bench -cross-dir results/lafke -cross-dir results/semgrep -cross-json cross.json
+```
+
+The side-by-side report puts the results of different tools together only when they scored the same
+corpus content under the same scoring rules, and it ranks nothing. Its numbers are those on the
+comparable subset, the labeled cases every tool analyzed to the end, listed in alphabetical order of
+the tool; what each tool did not read or did not finish is shown beside them, and a tool with no result
+is named as unverified. The limits are in the report: the tools run different rules, the subset is as
+narrow as the narrowest tool, and a tool that reports another CWE, or the source line instead of the
+sink, is scored as missing the case. No rule or configuration is tuned to the corpus.
+
+Whether Semgrep and CodeQL run is a property of the machine: a tool that is not installed is an error
+that says so, and nothing is reported for it. The CodeQL adapter is tested against a fake tool and a
+SARIF sample, not against a real CodeQL, so treat it as unverified until it has run in your environment.
+
+## Regression check
+
+`-regress` checks a result against an earlier one, case by case. A regression is a case that was right
+and is now wrong, not a number that moved.
+
+```sh
+go run ./cmd/bench -regress -base 12 -head 15                      # two stored results
+go run ./cmd/bench -regress -base-dir results/v0.1.2 -head-dir results/v0.1.3 \
+    -thresholds regression-thresholds.json -regress-json regress.json
+```
+
+The check reads the per-case records written next to every Lafke corpus result
+(`<result>.<corpus>.cases.jsonl`: id, label, outcome, analysis state and slices; no source and no
+findings). It lists the new false negatives and false positives, the cases that are fixed, the cases
+whose analysis no longer finishes, and the slices (language, CWE, framework and the others) where the
+recall fell or the false-positive rate rose, and it compares time and memory. The exit code is 0 when no
+threshold was crossed, 1 when one was and 2 when the results cannot be compared: other content or other
+conditions, other cases, no per-case records, or an unreadable file. The report goes to standard output,
+to the job summary when there is one, and as JSON with `-regress-json`.
+
+[`regression-thresholds.json`](regression-thresholds.json) is the file the workflow uses; the defaults
+are the same and strict for accuracy.
+
+| Key | Default | Fails when |
+| --- | --- | --- |
+| `max_new_fn`, `max_new_fp` | 0 | more cases became a false negative or a false positive |
+| `max_analysis_lost` | 0 | more cases are no longer fully analyzed |
+| `max_recall_drop_pp`, `max_fpr_rise_pp` | 0 | the overall recall fell, or the false-positive rate rose, by more percentage points |
+| `slice_min_cases`, `slice_max_recall_drop_pp`, `slice_max_fpr_rise_pp` | 10, 0, 0 | the same, for a slice with at least `slice_min_cases` cases |
+| `max_time_increase_pct`, `max_memory_increase_pct` | 25 | the median grew by more, and by more than the spread of the runs |
+
+An unknown or negative key is an error. Times are compared only for results of the same machine, and
+never when one of them was measured with several analyses at a time.
+
 ## Speed
 
-Speed is measured, and accuracy is scored, with different parts of the program:
+Speed and memory are measured apart from accuracy and are never a score: a faster tool that finds less
+is not better, so the two are reported next to each other and neither stands for the other.
 
 - Corpora are fetched at the same time, and the units of all corpora (`-jobs`, half the CPUs by
-  default) are analyzed on one pool. The accuracy of the whole set takes about as long as the
-  slowest unit.
-- Wall time and peak memory are only measured for a corpus that is one tree, in fresh processes one
-  after the other, after one discarded warm-up run. Parallel runs would disturb each other.
-- **Wall time** is the elapsed time of the whole command, including starting the engine. **Peak
-  memory** is the maximum resident set size of `lafke` and the processes it started. It is not
-  measured on Windows and reported as 0.
-- The result records min, median, mean and standard deviation, every raw sample, and the
-  environment: OS, architecture, CPU count, Go, `lafke` and engine versions.
+  default) are analyzed on one pool.
+- **Every analyzed case** has its wall time, CPU time (user plus system, with the processes it started)
+  and peak memory recorded. With `-jobs 1` these are timings and the result adds throughput (cases,
+  files and lines per second). With more jobs the analyses ran at the same time, each time includes
+  waiting for the others, and the result says so (`contended`); no throughput is given and such a
+  result is not compared for time. The times are also grouped by the size of the case, in files and in
+  lines, to show how they grow.
+- **Three cases** (the smallest, the median and the largest by lines) are run again one after the other,
+  with nothing else running: a first run, then `-runs` warm runs. The result records the first run, the
+  median, the spread (CV) and whether the measurement is stable: at least three runs and a CV of at
+  most 0.15. A comparison uses these. The first run is the first measured run of the case in this
+  process; the file cache of the system may already hold its files, and no cache is dropped.
+- A corpus that is one tree (Juliet, VulnBench and the like) is timed as before, in fresh processes one
+  after the other, after one discarded warm-up run.
+- **Wall time** is the elapsed time of the command, including starting the engine. **Peak memory** is
+  the maximum resident set size of the tool and the processes it started. It is not measured on
+  Windows and reported as 0.
+- `-unit-timeout` ends a run of one case; the case is then a timeout, with no findings.
+  `-memory-limit-mib N` limits the address space of every tool run (`ulimit -v`, so Unix only). A tool
+  that reserves more address space than it uses can fail under it with a small resident size; a run
+  that fails under the limit is recorded as failed.
+- The result records the environment: OS, architecture, CPU count and model, memory, kernel, Go and the
+  tool versions.
+
+Large projects are the single-tree corpora and any export you point `-corpus-export` at; the scaling
+table shows the time by size.
+
+## Reports
+
+A run writes, in `-out`:
+
+| File | Holds |
+| --- | --- |
+| `<result>.json` | the run, its conditions, the accuracy, the metrics, the slices and the performance |
+| `<result>.<corpus>.discrepancies.jsonl` | every false positive, false negative and case without a verdict, with its expectation and findings; no source |
+| `<result>.<corpus>.cases.jsonl` | the verdict of every case, for the regression check |
+| `<result>.<corpus>.slices.csv` | one row per slice, for a spreadsheet |
+
+The Markdown report is the GitHub Actions job summary (or standard output without one): the tool and
+its versions, the conditions, the accuracy, the two schemes and the coverage, the slices, where the false
+positives and negatives are, time and memory, and a **Limits** section that says what a run does not
+show, such as rules that are not pinned, times measured under load and cases a tool does not read. The
+comparison, regression and cross-tool commands write Markdown the same way, and JSON on request.
 
 ## Results in GitHub Actions
 
@@ -371,12 +484,24 @@ corpora are cached. A final job merges the results and writes:
 Shared runners are noisy, so compare runs of the same workflow with each other, not with your own
 machine. Accuracy does not depend on the machine, only on the `lafke` and engine versions.
 
+The other workflows run only when started, except CI:
+
+| Workflow | When | What it does |
+| --- | --- | --- |
+| [CI](.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet` (also for Windows) and `go test`; it runs no benchmark and needs no `lafke` |
+| [Benchmark](.github/workflows/bench.yml) | as above | with its `tier` input, a per-suite, per-language or full run: `extended` lists the suites by purpose and language, `full` the large ones, and `corpora` picks names |
+| [Regression check](.github/workflows/regression.yml) | on demand | runs a compact suite (by default `lafke-corpus-regression` and `lafke-corpus-smoke`) with two engine releases, one job at a time, and fails when `regression-thresholds.json` is crossed or the runs cannot be compared |
+| [Cross-tool comparison](.github/workflows/cross-tool.yml) | on demand | runs Lafke and Semgrep (and CodeQL when a bundle tag is given) on the same entries and writes the side-by-side report; a tool that was not run is named as unverified |
+| [Compare engines](.github/workflows/compare.yml) | on demand | unchanged: the two engines on the default tier, compared |
+
+The large suites (`evaluation`, `comprehensive`, `stress`) are never part of a scheduled run.
+
 ## Adding a corpus
 
 Add an entry to [`corpora.json`](corpora.json) with its `kind`, the repository URL, the full
 40-character commit hash (never a branch or tag) and the `lafke` command, then run it once. A new
 kind of labels needs a suite in `cmd/bench` that fetches the corpus, splits it into units and
-scores their findings. An entry of kind `lafke-corpus` also needs a `pin`; to move to a newer corpus
+scores their findings. An entry that should not run by default sets `tier` to `extended` or `full`. An entry of kind `lafke-corpus` also needs a `pin`; to move to a newer corpus
 revision, change `rev`, generate and inspect the export, then take the new pin from
 `-corpus-pin`.
 
