@@ -37,6 +37,9 @@ const (
 	analysisIncomplete = "incomplete" // lafke finished but could not analyze every file
 	analysisTimeout    = "timeout"
 	analysisError      = "error" // lafke failed, or its report was not readable
+	// analysisUnsupported: the tool was not run, because it does not read the language or format
+	// of the case. It is a gap in the tool, not in the case, and no tool analyzed it.
+	analysisUnsupported = "unsupported"
 
 	matchAt       = "at-location"  // the weakness of the case, at the expected location
 	matchOff      = "off-location" // the weakness of the case, somewhere else
@@ -77,6 +80,8 @@ func cweNumber(s string) int {
 func judge(g cweGroups, cs *exportedCase, r *unitResult) *caseVerdict {
 	v := &caseVerdict{Case: cs, Analysis: analysisOK, IncompleteFindings: r.incomplete}
 	switch {
+	case r.unsupported != "":
+		v.Analysis, v.Error = analysisUnsupported, r.unsupported
 	case r.timedOut:
 		v.Analysis = analysisTimeout
 	case r.failed != "":
@@ -179,6 +184,9 @@ type corpusReport struct {
 	// location rule is strict, and these are the cases it decides. line_distance in the
 	// discrepancy records says how far each one is.
 	Elsewhere elsewhereStats `json:"finding_elsewhere"`
+
+	// Metrics holds the analyzed-only scheme and the coverage of the analysis; see lafkecorpus_metrics.go.
+	Metrics *metricsReport `json:"metrics"`
 
 	ByCWE        map[string]*sliceStats `json:"by_cwe"`
 	ByFramework  map[string]*sliceStats `json:"by_framework"`

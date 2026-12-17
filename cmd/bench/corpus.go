@@ -79,6 +79,9 @@ type unitResult struct {
 	incomplete int
 	timedOut   bool   // lafke did not finish in time; the unit has no findings
 	failed     string // lafke failed on the unit (not a timeout), or its report could not be read; the unit has no findings
+	// unsupported says why the tool was not run on the unit: it does not read its language or
+	// format. The unit has no findings, and is no analysis.
+	unsupported string
 }
 
 // suite fetches a corpus, splits it into units and scores the findings of every unit.

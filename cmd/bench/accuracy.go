@@ -10,8 +10,10 @@ type counts struct {
 	Recall    float64 `json:"recall"`
 	Precision float64 `json:"precision"`
 	FPR       float64 `json:"fpr"`
-	F1        float64 `json:"f1"`
-	Youden    float64 `json:"youden_j"`
+	// FNR is the false-negative rate FN / (FN + TP): one minus the recall.
+	FNR    float64 `json:"fnr"`
+	F1     float64 `json:"f1"`
+	Youden float64 `json:"youden_j"`
 }
 
 type accuracy struct {
@@ -77,6 +79,7 @@ func (c *counts) finish() {
 	c.Recall = div(c.TP, c.TP+c.FN)
 	c.Precision = div(c.TP, c.TP+c.FP)
 	c.FPR = div(c.FP, c.FP+c.TN)
+	c.FNR = div(c.FN, c.FN+c.TP)
 	c.Youden = c.Recall - c.FPR
 	if den := c.Precision + c.Recall; den > 0 {
 		c.F1 = 2 * c.Precision * c.Recall / den

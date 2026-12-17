@@ -15,9 +15,19 @@ type sliceStats struct {
 	// Unknown are the cases whose label is not decided; they are in no other count.
 	Unknown        int `json:"unknown"`
 	UnknownFlagged int `json:"unknown_flagged"`
+	// NotComplete is the number of cases of the slice, scored or not, whose analysis did not
+	// complete: not fully analyzed, timed out, failed or unsupported.
+	NotComplete int `json:"not_complete"`
+	// Coverage is the share of the slice's cases (unknown ones too) whose analysis completed.
+	Coverage float64 `json:"coverage"`
+	cases    int     // every case of the slice, whatever its label
 }
 
 func (s *sliceStats) add(v *caseVerdict) {
+	s.cases++
+	if v.Analysis != analysisOK {
+		s.NotComplete++
+	}
 	switch v.Outcome {
 	case outcomeUnknown:
 		s.Unknown++
@@ -48,6 +58,8 @@ type analysisStats struct {
 	Incomplete int `json:"incomplete"` // lafke could not analyze every file (sast:analysis-incomplete)
 	TimedOut   int `json:"timed_out"`
 	Failed     int `json:"failed"` // lafke failed or its report was not readable
+	// Unsupported cases were not run: the tool does not read their language or format.
+	Unsupported int `json:"unsupported,omitempty"`
 }
 
 // pairStats is how well the two cases of a contrast pair are told apart. A pair is a vulnerable
@@ -157,6 +169,8 @@ func (r *corpusReport) aggregate() {
 			r.Analysis.Incomplete++
 		case analysisTimeout:
 			r.Analysis.TimedOut++
+		case analysisUnsupported:
+			r.Analysis.Unsupported++
 		default:
 			r.Analysis.Failed++
 		}
@@ -164,10 +178,15 @@ func (r *corpusReport) aggregate() {
 	for _, m := range []map[string]*sliceStats{r.ByCWE, r.ByFramework, r.BySplit, r.ByGeneration} {
 		for _, s := range m {
 			s.finish()
+			s.Coverage = 1 - ratio(s.NotComplete, s.cases)
+			if s.cases == 0 {
+				s.Coverage = 0
+			}
 		}
 	}
 	r.pairs()
 	r.consistency(byID)
+	r.computeMetrics()
 }
 
 // pairs counts how contrast pairs are told apart.
