@@ -128,8 +128,21 @@ jobs:
           pattern: regression-*
           merge-multiple: true
           path: results
+      # The program is built and run itself: `go run` turns every exit status but 0 into 1, which
+      # would hide the difference between a regression (1) and results that cannot be compared (2).
       - name: Check
-        run: go run ./cmd/bench -regress -base-dir "results/$BASE" -head-dir "results/$HEAD_REF" -thresholds regression-thresholds.json -regress-json results/regression.json
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/bench" ./cmd/bench
+          code=0
+          "$RUNNER_TEMP/bench" -regress -base-dir "results/$BASE" -head-dir "results/$HEAD_REF" -thresholds regression-thresholds.json -regress-json results/regression.json || code=$?
+          case "$code" in
+            0) ;;
+            1) echo "::error::regression found: a threshold in regression-thresholds.json was crossed" ;;
+            2) echo "::error::the results cannot be compared: the verdict is unknown" ;;
+            *) echo "::error::the check itself failed with exit status $code" ;;
+          esac
+          exit "$code"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
