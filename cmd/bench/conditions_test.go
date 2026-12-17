@@ -198,3 +198,15 @@ func TestEvaluationIsDeterministic(t *testing.T) {
 		t.Fatalf("the order of the units changed the result:\n%s\n%s", a, b)
 	}
 }
+
+// Whether two corpora compare is decided once, from their conditions, before the tables are
+// written. The table of the Lafke corpus runs only on corpora that passed, so it does not judge
+// their content again: a note about other content there could never be reached.
+func TestTheLafkeCorpusTableLeavesTheConditionsToTheCaller(t *testing.T) {
+	mk := func(digest string) map[string]corpusResult {
+		return map[string]corpusResult{"lc": {Name: "lc", Kind: kindLafkeCorpus, Report: &corpusReport{Export: &exportInfo{FilesDigest: digest}}}}
+	}
+	if md := lafkeCorpusCompare(mk("d1"), mk("d2"), []string{"lc"}); strings.Contains(md, "different content") {
+		t.Fatalf("the table judges the content again:\n%s", md)
+	}
+}

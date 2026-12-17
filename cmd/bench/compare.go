@@ -219,9 +219,7 @@ func compareMarkdown(a, b stored) string {
 		}
 	}
 
-	corpusMD, corpusNotes := lafkeCorpusCompare(ia, ib, common)
-	s.WriteString(corpusMD)
-	notes = append(notes, corpusNotes...)
+	s.WriteString(lafkeCorpusCompare(ia, ib, common))
 
 	if len(notComparable) > 0 {
 		fmt.Fprintf(&s, "\n### Not compared\n\nThese corpora are in both results, but were scored under other conditions, so their numbers describe other cases. Run both again under the same conditions.\n\n")

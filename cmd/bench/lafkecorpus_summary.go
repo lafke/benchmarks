@@ -82,10 +82,10 @@ func sourceText(source string) string {
 }
 
 // lafkeCorpusCompare compares what the runs of a Lafke corpus report beyond the accuracy table. It
-// returns Markdown and the notes to add to the comparison.
-func lafkeCorpusCompare(ia, ib map[string]corpusResult, common []string) (string, []string) {
+// returns Markdown. The corpora are the ones whose
+// conditions agree, which includes the content of the export; the caller decided that.
+func lafkeCorpusCompare(ia, ib map[string]corpusResult, common []string) string {
 	var b strings.Builder
-	var notes []string
 	for _, n := range common {
 		ra, rb := ia[n].Report, ib[n].Report
 		if ra == nil || rb == nil {
@@ -98,9 +98,6 @@ func lafkeCorpusCompare(ia, ib map[string]corpusResult, common []string) (string
 		nb := rb.Analysis.TimedOut + rb.Analysis.Failed + rb.Analysis.Incomplete
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %d → %d (%+d) |\n", n,
 			pctDelta(ra.Pairs.Rate, rb.Pairs.Rate), pctDelta(ra.Consistency.Rate, rb.Consistency.Rate), na, nb, nb-na)
-		if xa, xb := ra.Export, rb.Export; xa != nil && xb != nil && xa.FilesDigest != xb.FilesDigest {
-			notes = append(notes, fmt.Sprintf("`%s` was evaluated on different content (%s and %s), so its scores compare other cases", n, shortDigest(xa.FilesDigest), shortDigest(xb.FilesDigest)))
-		}
 	}
-	return b.String(), notes
+	return b.String()
 }
