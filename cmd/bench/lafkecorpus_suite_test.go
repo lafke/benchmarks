@@ -85,7 +85,8 @@ func TestGeneratingNeedsUvAndSaysSo(t *testing.T) {
 func TestAnExportThatMatchesThePinIsReused(t *testing.T) {
 	dir := writeExport(t, basic(), nil)
 	e := &env{cache: t.TempDir()}
-	c := &corpus{Name: "lc", Kind: kindLafkeCorpus, Pin: pinFor(t, dir)}
+	// writeExport records the revision of the corpus tool that the pin below names.
+	c := &corpus{Name: "lc", Kind: kindLafkeCorpus, Rev: "3e776a4f870bf01d41dc357ab9b44f4ab0c71525", Pin: pinFor(t, dir)}
 	if err := os.CopyFS(filepath.Join(e.cache, "lc", "export"), os.DirFS(dir)); err != nil {
 		t.Fatal(err)
 	}
@@ -105,5 +106,119 @@ func TestPrintPinIsWhatTheEntryNeeds(t *testing.T) {
 		if !strings.Contains(pin, want) {
 			t.Errorf("%q is missing from %s", want, pin)
 		}
+	}
+}
+
+func TestPinNamesTheGenerationAndTheVersions(t *testing.T) {
+	seed := int64(0)
+	base := func() *corpusPin {
+		return &corpusPin{Suite: "smoke", Seed: &seed, ConfigHash: strings.Repeat("b", 64), FilesDigest: strings.Repeat("c", 64), Cases: 1, CorpusVersion: "0.1.0"}
+	}
+	for _, tt := range []struct {
+		name   string
+		mutate func(p *corpusPin)
+		want   string
+	}{
+		{"plain", func(p *corpusPin) {}, ""},
+		{"a language and the scenario generator", func(p *corpusPin) { p.Language, p.Generator = "java", "scenario" }, ""},
+		{"an unknown language", func(p *corpusPin) { p.Language = "cobol" }, "pin.language"},
+		{"an unknown generator", func(p *corpusPin) { p.Generator = "random" }, "pin.generator"},
+		{"a negative schema version", func(p *corpusPin) { p.SchemaVersion = -1 }, "pin.schema_version"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := base()
+			tt.mutate(p)
+			err := p.validate()
+			if tt.want == "" && err != nil {
+				t.Fatal(err)
+			}
+			if tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+				t.Fatalf("got %v, want an error about %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestCorpusToolCommandsPassTheLanguageAndTheGenerator(t *testing.T) {
+	seed := int64(3)
+	p := &corpusPin{Suite: "hard-negative", Seed: &seed, Language: "java", Generator: "scenario"}
+	gen := corpusToolCommands("/src", "/gen", "/export", p)[0]
+	line := strings.Join(gen, " ")
+	for _, want := range []string{"generate --suite hard-negative --seed 3", "--language java", "--generator scenario", "--out /gen"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("%q is missing from %s", want, line)
+		}
+	}
+	// The classic default suite is generated as before.
+	plain := strings.Join(corpusToolCommands("/src", "/gen", "/export", &corpusPin{Suite: "default", Seed: &seed})[0], " ")
+	if strings.Contains(plain, "--language") || strings.Contains(plain, "--generator") {
+		t.Errorf("a plain pin must not add options: %s", plain)
+	}
+}
+
+func TestPinOfRecordsWhatTheManifestSays(t *testing.T) {
+	dir := writeExport(t, basic(), func(m map[string]any) {
+		m["config"] = map[string]any{"seed": 0, "limit": 2, "language": "go", "generator": "scenario"}
+	})
+	x, err := loadExport(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := pinOf(x, "smoke")
+	if p.Language != "go" || p.Generator != "scenario" || p.GeneratorVersion != "0.1.0" || p.SchemaVersion != 1 || p.TemplateVersion != 1 {
+		t.Fatalf("pin %+v", p)
+	}
+	if err := x.checkPin(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name   string
+		mutate func(p *corpusPin)
+		want   string
+	}{
+		{"generator version", func(p *corpusPin) { p.GeneratorVersion = "0.2.0" }, "generator_version"},
+		{"template version", func(p *corpusPin) { p.TemplateVersion = 2 }, "template_version"},
+		{"schema version", func(p *corpusPin) { p.SchemaVersion = 2 }, "schema_version"},
+		{"language", func(p *corpusPin) { p.Language = "java" }, "language"},
+		{"generator", func(p *corpusPin) { p.Generator = "classic" }, "generator is"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			q := *p
+			tt.mutate(&q)
+			err := x.checkPin(&q)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("got %v, want an error about %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAGeneratedExportMustComeFromThePinnedRevision(t *testing.T) {
+	rev := strings.Repeat("a", 40)
+	for _, tt := range []struct {
+		name   string
+		mutate func(m map[string]any)
+		want   string
+	}{
+		{"pinned revision", func(m map[string]any) { m["source_revision"] = map[string]any{"git": rev, "dirty": false} }, ""},
+		{"another revision", func(m map[string]any) {
+			m["source_revision"] = map[string]any{"git": strings.Repeat("d", 40), "dirty": false}
+		}, "revision"},
+		{"a dirty tree", func(m map[string]any) { m["source_revision"] = map[string]any{"git": rev, "dirty": true} }, "uncommitted"},
+		{"no revision", func(m map[string]any) { m["source_revision"] = map[string]any{"git": nil, "dirty": nil} }, "revision"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			x, err := loadExport(writeExport(t, basic(), tt.mutate))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = x.checkGenerated(rev)
+			if tt.want == "" && err != nil {
+				t.Fatal(err)
+			}
+			if tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+				t.Fatalf("got %v, want an error about %q", err, tt.want)
+			}
+		})
 	}
 }

@@ -463,7 +463,24 @@ type corpusPin struct {
 	FilesDigest   string `json:"files_digest"`
 	Cases         int    `json:"cases"`
 	CorpusVersion string `json:"corpus_version"`
+
+	// Language and Generator are given to the corpus tool when it generates: --language and
+	// --generator. They are empty for the classic Python default suite, which needs neither. A
+	// pin that sets them is also checked against the configuration the manifest records.
+	Language  string `json:"language,omitempty"`
+	Generator string `json:"generator,omitempty"`
+	// The versions that wrote the export. A pin that sets one refuses an export of another; the
+	// pins of the first entries leave them out and keep accepting what they accepted.
+	GeneratorVersion string `json:"generator_version,omitempty"`
+	SchemaVersion    int    `json:"schema_version,omitempty"`
+	TemplateVersion  int    `json:"template_version,omitempty"`
 }
+
+// corpusLanguages are the values of `corpus generate --language`, less "all".
+var corpusLanguages = []string{"python", "typescript", "javascript", "go", "php", "csharp", "java", "kotlin", "ruby", "tsx"}
+
+// corpusGenerators are the values of `corpus generate --generator`.
+var corpusGenerators = []string{"classic", "scenario"}
 
 func (p *corpusPin) validate() error {
 	switch {
@@ -481,6 +498,12 @@ func (p *corpusPin) validate() error {
 		return fmt.Errorf("pin.cases must be positive")
 	case p.CorpusVersion == "":
 		return fmt.Errorf("pin.corpus_version is missing")
+	case p.Language != "" && !slices.Contains(corpusLanguages, p.Language):
+		return fmt.Errorf("pin.language %q is not one of %s", p.Language, strings.Join(corpusLanguages, ", "))
+	case p.Generator != "" && !slices.Contains(corpusGenerators, p.Generator):
+		return fmt.Errorf("pin.generator %q is not one of %s", p.Generator, strings.Join(corpusGenerators, ", "))
+	case p.SchemaVersion < 0 || p.TemplateVersion < 0:
+		return fmt.Errorf("pin.schema_version and pin.template_version must not be negative")
 	}
 	return nil
 }
@@ -504,8 +527,46 @@ func (x *treeExport) checkPin(p *corpusPin) error {
 	if m.CorpusVersion != p.CorpusVersion {
 		diffs = append(diffs, fmt.Sprintf("corpus_version is %s, pinned %s", m.CorpusVersion, p.CorpusVersion))
 	}
+	if p.GeneratorVersion != "" && m.GeneratorVersion != p.GeneratorVersion {
+		diffs = append(diffs, fmt.Sprintf("generator_version is %s, pinned %s", m.GeneratorVersion, p.GeneratorVersion))
+	}
+	if p.SchemaVersion != 0 && m.SchemaVersion != p.SchemaVersion {
+		diffs = append(diffs, fmt.Sprintf("schema_version is %d, pinned %d", m.SchemaVersion, p.SchemaVersion))
+	}
+	if p.TemplateVersion != 0 && m.TemplateVersion != p.TemplateVersion {
+		diffs = append(diffs, fmt.Sprintf("template_version is %d, pinned %d", m.TemplateVersion, p.TemplateVersion))
+	}
+	if p.Language != "" && m.configString("language", "python") != p.Language {
+		diffs = append(diffs, fmt.Sprintf("language is %s, pinned %s", m.configString("language", "python"), p.Language))
+	}
+	if p.Generator != "" && m.configString("generator", "classic") != p.Generator {
+		diffs = append(diffs, fmt.Sprintf("generator is %s, pinned %s", m.configString("generator", "classic"), p.Generator))
+	}
 	if len(diffs) > 0 {
 		return fmt.Errorf("the export is not the pinned one: %s", strings.Join(diffs, "; "))
+	}
+	return nil
+}
+
+// configString is a string of the generation configuration the manifest records, or other when
+// the configuration does not have it (the classic generator and Python are the defaults).
+func (m *exportManifest) configString(key, other string) string {
+	if v, ok := m.Config[key].(string); ok && v != "" {
+		return v
+	}
+	return other
+}
+
+// checkGenerated refuses an export that was generated here but not by the pinned revision of the
+// corpus tool, or by a tree with uncommitted changes. A local export is not held to this: its
+// content is checked by the pin, and its revision is only reported.
+func (x *treeExport) checkGenerated(rev string) error {
+	g, dirty := x.Manifest.SourceRevision.Git, x.Manifest.SourceRevision.Dirty
+	switch {
+	case g == nil || *g != rev:
+		return fmt.Errorf("the export was written by revision %s, not the pinned %s", valueOr(g, "unknown"), rev)
+	case dirty == nil || *dirty:
+		return fmt.Errorf("the export was written from a tree with uncommitted changes")
 	}
 	return nil
 }

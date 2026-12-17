@@ -62,8 +62,15 @@ func valueOr(s *string, other string) string {
 func corpusToolCommands(src, gen, export string, p *corpusPin) [][]string {
 	base := []string{"run", "--locked", "--project", src, "corpus"}
 	cmd := func(args ...string) []string { return append(append([]string{}, base...), args...) }
+	generate := cmd("generate", "--suite", p.Suite, "--seed", strconv.FormatInt(*p.Seed, 10), "--out", gen)
+	if p.Language != "" {
+		generate = append(generate, "--language", p.Language)
+	}
+	if p.Generator != "" {
+		generate = append(generate, "--generator", p.Generator)
+	}
 	return [][]string{
-		cmd("generate", "--suite", p.Suite, "--seed", strconv.FormatInt(*p.Seed, 10), "--out", gen, "--quiet"),
+		append(generate, "--quiet"),
 		cmd("validate", gen),
 		cmd("export", gen, "--format", "tree", "--out", export),
 	}
@@ -74,7 +81,7 @@ func corpusToolCommands(src, gen, export string, p *corpusPin) [][]string {
 func (e *env) generateExport(c *corpus) (string, error) {
 	base := filepath.Join(e.cache, c.Name)
 	export := filepath.Join(base, "export")
-	if x, err := loadExport(export); err == nil && x.checkPin(c.Pin) == nil {
+	if x, err := loadExport(export); err == nil && x.checkPin(c.Pin) == nil && x.checkGenerated(c.Rev) == nil {
 		return export, nil
 	}
 	uv, err := exec.LookPath("uv")
@@ -96,6 +103,12 @@ func (e *env) generateExport(c *corpus) (string, error) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return "", fmt.Errorf("corpus %s: %w: %s", args[4], err, tail(string(out), 2000))
 		}
+	}
+	// The export must be what the pinned revision wrote, not what an earlier checkout left.
+	if x, err := loadExport(export); err != nil {
+		return "", err
+	} else if err := x.checkGenerated(c.Rev); err != nil {
+		return "", err
 	}
 	return export, nil
 }
