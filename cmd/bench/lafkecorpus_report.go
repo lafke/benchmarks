@@ -35,7 +35,7 @@ func metricsMarkdown(c corpusResult) string {
 		return ""
 	}
 	var b strings.Builder
-	cv, d, ao := m.Coverage, m.Difference, m.AnalyzedOnly
+	cv, d, ao, wc := m.Coverage, m.Difference, m.AnalyzedOnly, m.WorstCase
 	fmt.Fprintf(&b, "Metrics (scheme `%s`):\n\n", m.Scheme)
 	fmt.Fprintf(&b, "| Scheme | Cases | TP | FP | FN | TN | Recall | Precision | FPR | FNR | F1 | J |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
 	a := c.Accuracy
@@ -43,13 +43,23 @@ func metricsMarkdown(c corpusResult) string {
 		pct(a.Recall), pct(a.Precision), pct(a.FPR), pct(a.FNR), pct(a.F1), pct(a.Youden))
 	fmt.Fprintf(&b, "| Analyzed-only (finished analyses) | %d | %d | %d | %d | %d | %s | %s | %s | %s | %s | %s |\n", ao.Cases, ao.TP, ao.FP, ao.FN, ao.TN,
 		pct(ao.Recall), pct(ao.Precision), pct(ao.FPR), pct(ao.FNR), pct(ao.F1), pct(ao.Youden))
-	fmt.Fprintf(&b, "\nThe analyzed-only row leaves out every case whose analysis did not finish, so a tool that gives up on hard cases looks better in it. Read it with the coverage:\n\n")
+	fmt.Fprintf(&b, "| Worst case (every labeled case; an unfinished safe case is a false positive) | %d | %d | %d | %d | %d | %s | %s | %s | %s | %s | %s |\n", wc.Cases, wc.TP, wc.FP, wc.FN, wc.TN,
+		pct(wc.Recall), pct(wc.Precision), pct(wc.FPR), pct(wc.FNR), pct(wc.F1), pct(wc.Youden))
+	fmt.Fprintf(&b, "\nThe analyzed-only row leaves out every case whose analysis did not finish, so a tool that gives up on hard cases looks better in it; the worst case cannot be improved that way. Read the first row as the result for a user, and the others as its bounds, with the coverage:\n\n")
 	fmt.Fprintf(&b, "| Cases | Unsupported | Attempted | Complete | Not fully analyzed | Timed out | Failed | Unknown label |\n| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n| %d | %d | %d | %d | %d | %d | %d | %d |\n",
 		cv.Cases, cv.Unsupported, cv.Attempted, cv.Complete, cv.Incomplete, cv.TimedOut, cv.Failed, cv.OutOfScope)
 	fmt.Fprintf(&b, "\nSupport coverage %s. Analysis coverage %s. Incomplete analysis rate %s. Timeout rate %s. Error rate %s.\n", pct(cv.SupportCoverage), pct(cv.AnalysisCoverage), pct(cv.IncompleteRate), pct(cv.TimeoutRate), pct(cv.ErrorRate))
 	if d.VulnerableNotAnalyzed+d.SafeNotAnalyzed > 0 {
 		fmt.Fprintf(&b, "\nWhere the two rows differ: vulnerable cases without a finished analysis %d (false negatives in the first row: %d); safe cases without one %d (no finding, so in neither count of the first row: %d).\n",
 			d.VulnerableNotAnalyzed, d.FNNotAnalyzed, d.SafeNotAnalyzed, d.SafeUnscored)
+	}
+	ac := m.Accounting
+	if ac.Balanced {
+		fmt.Fprintf(&b, "\nWhere every case went: %d cases, %d unknown (in no matrix), %d labeled; of those %d are in the accuracy matrix and %d are not scored (safe, no finished analysis, no finding); %d are in the analyzed-only matrix and %d are not analyzed.\n",
+			ac.Cases, ac.Unknown, ac.Labeled, ac.Scored, ac.SafeUnscored, ac.AnalyzedOnly, ac.NotAnalyzed)
+	} else {
+		fmt.Fprintf(&b, "\n**The counts of this run do not add up** (%d cases, %d unknown, %d labeled, %d scored, %d not scored, %d analyzed-only, %d not analyzed). This is a defect of the benchmark program: do not use these numbers.\n",
+			ac.Cases, ac.Unknown, ac.Labeled, ac.Scored, ac.SafeUnscored, ac.AnalyzedOnly, ac.NotAnalyzed)
 	}
 	return b.String()
 }

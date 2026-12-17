@@ -13,7 +13,13 @@ package main
 //     gives up on every hard case looks better here, so it is never read without the coverage
 //     next to it.
 //
-// The coverage numbers say how much of the corpus each scheme stands on.
+//   - The worst case (metrics.worst_case) has every labeled case in its matrix, like the accuracy,
+//     and counts a safe case whose analysis did not finish as a false positive, where the accuracy
+//     leaves it out. It is the other end of the analyzed-only scheme: a tool cannot improve it by
+//     giving up on cases.
+//
+// The coverage numbers say how much of the corpus each scheme stands on, and metrics.accounting
+// says that every case is in exactly one place of each.
 
 // metricsScheme names the scheme of the metrics block, so that results of another scheme are not
 // compared with these.
@@ -56,19 +62,66 @@ type schemeDifference struct {
 	SafeUnscored    int `json:"safe_unscored"`
 }
 
+// matrixStats is a confusion matrix and the number of cases it stands on.
+type matrixStats struct {
+	counts
+	Cases int `json:"cases"`
+}
+
+func (m *matrixStats) add(outcome string) {
+	switch outcome {
+	case outcomeTP:
+		m.TP++
+	case outcomeFP:
+		m.FP++
+	case outcomeFN:
+		m.FN++
+	case outcomeTN:
+		m.TN++
+	default:
+		return
+	}
+	m.Cases++
+}
+
+func (m *matrixStats) finish() { m.counts.finish() }
+
+// accounting says where every case of the run went, so that the counts of a report can be checked
+// against the number of cases. Balanced is false when they do not add up, which is a defect of this
+// program and not of the run.
+type accounting struct {
+	Cases int `json:"cases"`
+	// Unknown cases have no decided label and are in no matrix. Labeled is the rest.
+	Unknown int `json:"unknown"`
+	Labeled int `json:"labeled"`
+	// Scored is the matrix of the accuracy, and SafeUnscored the labeled cases it leaves out.
+	Scored       int `json:"scored"`
+	SafeUnscored int `json:"safe_unscored"`
+	// AnalyzedOnly is the matrix of the analyzed-only scheme, and NotAnalyzed the labeled cases it
+	// leaves out: the ones whose analysis did not finish.
+	AnalyzedOnly int  `json:"analyzed_only"`
+	NotAnalyzed  int  `json:"not_analyzed"`
+	Balanced     bool `json:"balanced"`
+}
+
 // metricsReport is the metrics block of a Lafke corpus run.
 type metricsReport struct {
 	Scheme string `json:"scheme"`
 	// AnalyzedOnly scores the vulnerable and safe cases whose analysis completed.
-	AnalyzedOnly sliceStats       `json:"analyzed_only"`
-	Coverage     coverageStats    `json:"coverage"`
-	Difference   schemeDifference `json:"difference"`
+	AnalyzedOnly matrixStats `json:"analyzed_only"`
+	// WorstCase scores every labeled case; a safe case whose analysis did not finish is a false
+	// positive in it.
+	WorstCase  matrixStats      `json:"worst_case"`
+	Coverage   coverageStats    `json:"coverage"`
+	Difference schemeDifference `json:"difference"`
+	Accounting accounting       `json:"accounting"`
 }
 
 // computeMetrics fills the metrics block from the verdicts.
 func (r *corpusReport) computeMetrics() {
 	m := &metricsReport{Scheme: metricsScheme}
-	c, d := &m.Coverage, &m.Difference
+	c, d, acc := &m.Coverage, &m.Difference, &m.Accounting
+	scored := 0
 	for _, v := range r.verdicts {
 		c.Cases++
 		switch v.Analysis {
@@ -89,6 +142,18 @@ func (r *corpusReport) computeMetrics() {
 			continue
 		}
 		complete := v.Analysis == analysisOK
+		acc.Labeled++
+		switch v.Outcome {
+		case outcomeUnscored:
+			acc.SafeUnscored++
+		default:
+			scored++
+		}
+		worst := v.Outcome
+		if v.Outcome == outcomeUnscored {
+			worst = outcomeFP
+		}
+		m.WorstCase.add(worst)
 		switch v.Case.Status {
 		case "vulnerable":
 			if !complete {
@@ -106,11 +171,15 @@ func (r *corpusReport) computeMetrics() {
 			}
 		}
 		if complete {
-			m.AnalyzedOnly.add(v)
+			m.AnalyzedOnly.add(v.Outcome)
 		}
 	}
-	// Cases of the analyzed-only slice are the labeled cases whose analysis completed.
 	m.AnalyzedOnly.finish()
+	m.WorstCase.finish()
+	acc.Cases, acc.Unknown, acc.Scored = c.Cases, c.OutOfScope, scored
+	acc.AnalyzedOnly, acc.NotAnalyzed = m.AnalyzedOnly.Cases, d.VulnerableNotAnalyzed+d.SafeNotAnalyzed
+	acc.Balanced = acc.Unknown+acc.Labeled == acc.Cases && acc.Scored+acc.SafeUnscored == acc.Labeled &&
+		acc.AnalyzedOnly+acc.NotAnalyzed == acc.Labeled && m.WorstCase.Cases == acc.Labeled
 	c.Attempted = c.Cases - c.Unsupported
 	c.SupportCoverage = ratio(c.Attempted, c.Cases)
 	c.AnalysisCoverage = ratio(c.Complete, c.Attempted)

@@ -39,6 +39,25 @@ func TestTheSummaryShowsBothSchemesAndTheCoverage(t *testing.T) {
 	}
 }
 
+func TestTheSummaryShowsTheThreeSchemesAndWhereEveryCaseWent(t *testing.T) {
+	acc, rep := reportOf(t)
+	md := lafkeCorpusMarkdown([]corpusResult{{Name: "lc", Accuracy: acc, Report: rep}})
+	for _, want := range []string{
+		"| Accuracy of the result", "| Analyzed-only", "| Worst case",
+		"Where every case went: 7 cases, 1 unknown",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("missing %q in\n%s", want, md)
+		}
+	}
+	// A report that does not add up says so instead of showing numbers that disagree.
+	rep.Metrics.Accounting.Balanced = false
+	md = lafkeCorpusMarkdown([]corpusResult{{Name: "lc", Accuracy: acc, Report: rep}})
+	if !strings.Contains(md, "do not add up") {
+		t.Errorf("an unbalanced report is not flagged:\n%s", md)
+	}
+}
+
 func TestTheSummaryShowsWhatToolRunAndItsLimits(t *testing.T) {
 	acc, rep := reportOf(t)
 	r := result{Run: &runInfo{Tool: toolInfo{Name: "semgrep", Version: "1.0", Rules: "r@abc"}, Jobs: 1, Runs: 0, UnitTimeoutSeconds: 600, Scoring: scoringInfo{Scheme: metricsScheme}}, Env: environment{OS: "linux", Arch: "amd64", CPUs: 2},

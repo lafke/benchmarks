@@ -295,16 +295,21 @@ whose label, weakness, category, pair and metadata are canary strings, and fails
 
 ## Metrics
 
-Two schemes read the same verdicts. The scheme is recorded in the result as
+Three schemes read the same verdicts. The scheme is recorded in the result as
 `analysis-state-aware/1`, and results of another scheme are not compared.
 
 | Scheme | A case without a finished analysis | Answers |
 | --- | --- | --- |
 | **Accuracy of the result** (unchanged) | a vulnerable one is a false negative; a safe one with no finding is left out, never a true negative | how much of the weakness the user would have found |
 | **Analyzed-only** (`metrics.analyzed_only`) | left out | how good the analysis is where it ran to the end |
+| **Worst case** (`metrics.worst_case`) | a vulnerable one is a false negative; a safe one with no finding is a false positive | the other end of the analyzed-only scheme: every labeled case counts against the tool |
 
-The second is never read alone: a tool that gives up on every hard case looks better in it. The two
-differ by the cases counted in `metrics.difference`. Next to them, `metrics.coverage` counts every case
+The analyzed-only scheme is never read alone: a tool that gives up on every hard case looks better in
+it, and the worst case and the accuracy do not reward that (a test pins both). The schemes differ by the
+cases counted in `metrics.difference`, and `metrics.accounting` says where every case went: unknown
+cases are in no matrix, every labeled case is either in the matrix of the accuracy or not scored, and
+either in the analyzed-only matrix or not analyzed. The report states when these do not add up. Next to
+them, `metrics.coverage` counts every case
 of the run, labeled or not, by what happened to it:
 
 - **unsupported**: the tool was not run, because it does not read the language or format. It is a gap in
