@@ -5,8 +5,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
 	"strings"
 )
 
@@ -64,7 +68,12 @@ func (e *env) openCorpus(c *corpus, dir, metaDir string) ([]unit, *treeExport, e
 			return nil, nil, err
 		}
 	}
-	stage := filepath.Join(e.cache, c.Name, "cases")
+	for _, cs := range x.Cases {
+		if err := cs.checkPathsAreNeutral(); err != nil {
+			return nil, nil, err
+		}
+	}
+	stage := e.stageDir(c.Name)
 	if err := x.stage(stage); err != nil {
 		return nil, nil, err
 	}
@@ -72,7 +81,86 @@ func (e *env) openCorpus(c *corpus, dir, metaDir string) ([]unit, *treeExport, e
 	for _, cs := range x.Cases {
 		units = append(units, unit{Name: cs.ID, Dir: filepath.Join(stage, cs.ID), Meta: &corpusUnit{x, cs}})
 	}
+	if err := x.verifyStaged(units); err != nil {
+		return nil, nil, err
+	}
 	return units, x, nil
+}
+
+// stageDir is where the cases of an entry are copied for the tool. The path is the only thing
+// besides the files that a tool can read, so it does not carry the name of the entry, which says
+// what a suite is for ("hard-negative"), only a digest of it.
+func (e *env) stageDir(name string) string {
+	return filepath.Join(e.cache, "stage-"+sum([]byte(name))[:10])
+}
+
+// verifyStaged checks that every staged case holds exactly the files its index record lists,
+// as regular files, and nothing else: no expectation, no manifest, no leftover of an earlier run.
+func (x *treeExport) verifyStaged(units []unit) error {
+	for _, u := range units {
+		m, ok := u.Meta.(*corpusUnit)
+		if !ok {
+			return fmt.Errorf("unit %s is not a Lafke corpus case", u.Name)
+		}
+		var found []string
+		err := filepath.WalkDir(u.Dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			if !d.Type().IsRegular() {
+				return fmt.Errorf("%s is not a regular file", p)
+			}
+			rel, _ := filepath.Rel(u.Dir, p)
+			found = append(found, filepath.ToSlash(rel))
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("case %s: %w", m.c.ID, err)
+		}
+		sort.Strings(found)
+		want := slices.Clone(m.c.Files)
+		sort.Strings(want)
+		for _, f := range found {
+			if !slices.Contains(want, f) {
+				return fmt.Errorf("case %s: staged file %s is not in the index", m.c.ID, f)
+			}
+		}
+		for _, f := range want {
+			if !slices.Contains(found, f) {
+				return fmt.Errorf("case %s: staged file %s is missing", m.c.ID, f)
+			}
+		}
+	}
+	return nil
+}
+
+var wordRe = regexp.MustCompile(`[a-z0-9]+`)
+
+// checkPathsAreNeutral refuses a case whose file paths name its label. The corpus tool checks the
+// same when it writes an export; this is the benchmark checking it again, because the paths are
+// part of what a tool reads. The text of the files is not searched: ordinary code says "safe".
+func (c *exportedCase) checkPathsAreNeutral() error {
+	secrets := []string{c.CWE, c.Category}
+	if m := c.Meta; m != nil {
+		secrets = append(secrets, m.HardNegative, m.UnknownReason, m.PairID, m.ParentID, m.DataFlow, m.ControlFlow)
+	}
+	for _, f := range c.Files {
+		low := strings.ToLower(f)
+		for _, w := range wordRe.FindAllString(low, -1) {
+			if slices.Contains([]string{"vulnerable", "safe", "unknown", "cwe", "vuln"}, w) {
+				return fmt.Errorf("case %s: the path %q names the label (%q)", c.ID, f, w)
+			}
+		}
+		for _, s := range secrets {
+			if len(s) >= 5 && strings.Contains(low, strings.ToLower(s)) {
+				return fmt.Errorf("case %s: the path %q names %q", c.ID, f, s)
+			}
+		}
+	}
+	return nil
 }
 
 // stage copies the files of every case into dest/<id>, and only those. This is all that lafke is

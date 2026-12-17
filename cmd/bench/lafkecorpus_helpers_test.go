@@ -14,6 +14,7 @@ type tcase struct {
 	framework string
 	status    string // vulnerable, safe or unknown
 	cwe       string
+	category  string // sql-injection by default
 	split     string
 	pair      string
 	parent    string
@@ -66,6 +67,9 @@ func writeExport(t *testing.T, cases []tcase, mutate func(manifest map[string]an
 		if c.split == "" {
 			c.split = "evaluation"
 		}
+		if c.category == "" {
+			c.category = "sql-injection"
+		}
 		if c.files == nil {
 			c.files = map[string]string{"app.py": "line1\nline2\nline3\nline4\nline5\n"}
 		}
@@ -98,7 +102,7 @@ func writeExport(t *testing.T, cases []tcase, mutate func(manifest map[string]an
 			pair = c.pair
 		}
 		expect = append(expect, map[string]any{
-			"id": c.id, "cwe": c.cwe, "category": "sql-injection", "status": c.status,
+			"id": c.id, "cwe": c.cwe, "category": c.category, "status": c.status,
 			"expected_locations": []string{"sink"},
 			"locations":          []any{map[string]any{"id": "sink", "role": "sink", "file": c.file, "start_line": c.start, "end_line": c.end}},
 			"label_basis":        "construction", "pair_id": pair, "parent_id": parent, "split": c.split, "review_status": "unreviewed",
