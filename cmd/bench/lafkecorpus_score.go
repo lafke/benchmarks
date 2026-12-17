@@ -175,6 +175,8 @@ type corpusReport struct {
 	// CasesFile names the file with the verdict of every case, written next to the result. A
 	// regression check compares two of them; see regress.go.
 	CasesFile string `json:"cases_file,omitempty"`
+	// SlicesCSVFile names the CSV file of the slices, written next to the result.
+	SlicesCSVFile string `json:"slices_csv_file,omitempty"`
 
 	// SafeUnscored is the number of safe cases without a finished analysis and without a
 	// finding: not true negatives, not false positives.

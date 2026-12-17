@@ -47,7 +47,11 @@ func lafkeCorpusMarkdown(corpora []corpusResult) string {
 			fmt.Fprintf(&b, "%d cases from Lafke corpus %s (seed %s, configuration `%s`, content `%s`), %s. Every case is analyzed on its own, without its label.\n\n",
 				x.Cases, x.CorpusVersion, seed, shortDigest(x.ConfigHash), shortDigest(x.FilesDigest), sourceText(r.Source))
 		}
-		fmt.Fprintf(&b, "By split:\n\n%s\nBy framework:\n\n%s\nBy how the case was made:\n\n%s\n", sliceTable("Split", r.BySplit), sliceTable("Framework", r.ByFramework), sliceTable("Generation", r.ByGeneration))
+		b.WriteString(metricsMarkdown(c))
+		b.WriteString(slicesMarkdown(r))
+		b.WriteString(breakdownMarkdown(r))
+		b.WriteString(perfMarkdown(r.Perf))
+		fmt.Fprintf(&b, "\nBy split:\n\n%s\nBy framework:\n\n%s\nBy how the case was made:\n\n%s\n", sliceTable("Split", r.BySplit), sliceTable("Framework", r.ByFramework), sliceTable("Generation", r.ByGeneration))
 
 		p, k := r.Pairs, r.Consistency
 		fmt.Fprintf(&b, "- Contrast pairs: %d of %d pairs (%s) have both cases right, the vulnerable case found and the safe case not flagged. %d flag both, %d flag neither, %d are inverted and %d have no verdict on the safe case. Counting the cases derived from each pair as well, %d of %d groups are right.\n",

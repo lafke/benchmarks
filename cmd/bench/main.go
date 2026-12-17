@@ -327,6 +327,10 @@ func run() error {
 			if err := writeDiscrepanciesFile(filepath.Join(*out, rep.DiscrepanciesFile), rep); err != nil {
 				return fmt.Errorf("%s: %w", c.Name, err)
 			}
+			rep.SlicesCSVFile = name + "." + c.Name + ".slices.csv"
+			if err := writeSlicesCSV(filepath.Join(*out, rep.SlicesCSVFile), c.Name, rep); err != nil {
+				return fmt.Errorf("%s: %w", c.Name, err)
+			}
 			rep.CasesFile = name + "." + c.Name + ".cases.jsonl"
 			if err := writeCasesFile(filepath.Join(*out, rep.CasesFile), rep.caseRecords()); err != nil {
 				return fmt.Errorf("%s: %w", c.Name, err)

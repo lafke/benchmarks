@@ -110,6 +110,7 @@ func summaryMarkdown(rs []result) string {
 	}
 
 	b.WriteString(lafkeCorpusMarkdown(corpora))
+	b.WriteString(limitsMarkdown(rs, corpora))
 
 	fmt.Fprintf(&b, "\n<details><summary>Accuracy by category</summary>\n")
 	for _, c := range corpora {
