@@ -107,10 +107,16 @@ func TestWhatEachToolReads(t *testing.T) {
 			t.Errorf("semgrep: %s: %s", l, r)
 		}
 	}
-	for _, l := range []string{"python", "typescript", "tsx", "javascript", "go", "java", "kotlin", "csharp", "ruby"} {
+	for _, l := range []string{"python", "typescript", "tsx", "javascript", "go", "java", "csharp", "ruby"} {
 		if r := cq.Supports(l); r != "" {
 			t.Errorf("codeql: %s: %s", l, r)
 		}
+	}
+	// Kotlin is analyzed by CodeQL only from a build. The adapter creates databases with build mode
+	// none for java-kotlin, which skips Kotlin with a warning, so a Kotlin case would come back with
+	// no findings and look like a finished analysis. It is not analyzed: it is unsupported.
+	if r := cq.Supports("kotlin"); !strings.Contains(r, "build") {
+		t.Errorf("codeql claims to read kotlin without a build: %q", r)
 	}
 	for _, l := range []string{"php", "iac", ""} {
 		if cq.Supports(l) == "" {

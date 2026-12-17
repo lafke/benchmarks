@@ -372,7 +372,7 @@ same location rule and the same CWE groups.
 | --- | --- | --- | --- |
 | `lafke` | `lafke <command> <dir> --format json` | the title of the finding | what its engine reads |
 | `semgrep` | `semgrep scan --json --metrics=off --config <rules> .` | `metadata.cwe` of the rule | the ten languages and IaC the rules cover |
-| `codeql` | `codeql database create`, then `database analyze` to SARIF | the `external/cwe` tags of the rule | Python, JavaScript, TypeScript, Go, Java, Kotlin, C# and Ruby; no PHP and no IaC |
+| `codeql` | `codeql database create`, then `database analyze` to SARIF | the `external/cwe` tags of the rule | Python, JavaScript, TypeScript, Go, Java, C# and Ruby; no Kotlin (it needs a build, and the databases are made without one), no PHP and no IaC |
 
 A tool is given the directory of the case, the file names' prefix and the language of the files, and
 nothing else. A language a tool does not read is `unsupported`: the tool is not run, and the case is

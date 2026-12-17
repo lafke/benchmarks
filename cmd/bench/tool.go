@@ -274,12 +274,15 @@ var codeqlLanguages = map[string][2]string{
 	"tsx":        {"javascript-typescript", "javascript"},
 	"go":         {"go", "go"},
 	"java":       {"java-kotlin", "java"},
-	"kotlin":     {"java-kotlin", "java"},
 	"csharp":     {"csharp", "csharp"},
 	"ruby":       {"ruby", "ruby"},
 }
 
 func (*codeqlAdapter) Supports(language string) string {
+	if language == "kotlin" {
+		// With build mode none CodeQL skips Kotlin code and warns; its Kotlin analysis needs a build.
+		return "CodeQL analyzes Kotlin only from a build, and the databases here are created without one (build mode none)"
+	}
 	if _, ok := codeqlLanguages[language]; ok {
 		return ""
 	}
