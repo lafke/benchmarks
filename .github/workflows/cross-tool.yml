@@ -14,7 +14,7 @@ on:
         description: lafke release tag to run, such as v0.1.0 (empty for the latest)
         default: ""
       codeql-bundle:
-        description: CodeQL bundle release tag of github/codeql-action, such as codeql-bundle-v2.20.0 (empty to leave CodeQL out)
+        description: CodeQL bundle release tag of github/codeql-action, such as codeql-bundle-v2.20.0 (empty to leave CodeQL out). Its terms limit CI use; see the README first
         default: ""
 
 permissions:
