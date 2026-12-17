@@ -19,6 +19,11 @@ is public.
   `summary.go` writes the job summary and merges results. The `lafke-corpus` kind is in
   `lafkecorpus_*.go`: reading and verifying an export, staging cases, generating from the pinned
   revision, scoring, aggregates, discrepancy records and its part of the summary and comparison.
+  `conditions.go` records what decides whether two results compare. `tool.go` has the adapters of
+  lafke, Semgrep and CodeQL and the tools file; `cross.go` puts tools side by side; `regress.go`
+  checks a result against an earlier one case by case; `perf.go` holds time, CPU, memory and scaling;
+  `lafkecorpus_report.go` and `lafkecorpus_slices.go` hold the metrics report and the slices.
+- `tools.json`, `regression-thresholds.json`: what the cross-tool and regression workflows read.
 - `README.md`: how to reproduce, the method, how to read results.
 
 ## Rules
@@ -34,7 +39,13 @@ is public.
   ranking against, another tool.
 - Where a corpus is scored by lafke's own reading (VulnBench) or with CWE groups
   (BenchProctor), say so next to the numbers: they are not the official scores.
-- Do not make timing runs parallel. Only accuracy scoring runs on the pool.
+- Do not make timing runs parallel. Only accuracy scoring runs on the pool; a time recorded there is
+  marked contended and is never compared. Timings come from runs one after the other.
+- A tool is given a directory, a name prefix and a language, and nothing else. Never add a label, a
+  weakness, a framework or a corpus name to what an adapter receives.
+- Never rank tools, and never show a number of one tool next to another's unless both scored the same
+  content under the same rules. Say which tools were not run.
+- Never change the thresholds of a regression check, or an expectation, to make a run pass.
 - Do not claim another tool is slower or faster without the command, the version and the
   machine used for both.
 - For `lafke-corpus`: never pass an expectation to lafke, never treat `unknown` as `safe`, never count a
