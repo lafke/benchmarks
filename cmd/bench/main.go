@@ -85,6 +85,7 @@ func run() error {
 	corporaFile := flag.String("corpora", "corpora.json", "corpora definition")
 	cache := flag.String("cache", ".cache", "where corpora are fetched")
 	unitTimeout := flag.Duration("unit-timeout", 10*time.Minute, "give up on one lafke run after this long; the unit then has no findings")
+	memLimit := flag.Int("memory-limit-mib", 0, "limit the address space of every tool run to this many MiB (ulimit -v; Unix only); 0 is no limit")
 	out := flag.String("out", "results", "directory for the JSON result")
 	merge := flag.String("merge", "", "merge the JSON results in this directory into one job summary and exit")
 	summary := flag.Bool("summary", true, "append the results to the GitHub Actions job summary (GITHUB_STEP_SUMMARY)")
@@ -183,6 +184,10 @@ func run() error {
 			return fmt.Errorf("-corpus-metadata: %q has no -corpus-export: metadata of a generated corpus is generated with it", name)
 		}
 	}
+	if *memLimit < 0 || (*memLimit > 0 && !memoryLimitSupported) {
+		return fmt.Errorf("-memory-limit-mib needs a shell to set the limit and must not be negative")
+	}
+	memoryLimitMiB = *memLimit
 	if *runs < 0 || *jobs < 1 {
 		return fmt.Errorf("-runs must be 0 or more and -jobs at least 1")
 	}
@@ -325,6 +330,19 @@ func run() error {
 		logf("%s: TP %d FP %d FN %d TN %d, recall %.2f%%, precision %.2f%%, F1 %.2f%%",
 			c.Name, acc.TP, acc.FP, acc.FN, acc.TN, 100*acc.Recall, 100*acc.Precision, 100*acc.F1)
 
+		if rep != nil && rep.Perf != nil && *runs > 0 && len(units[i]) > 1 {
+			// One case after the other, with nothing else running: the numbers a comparison uses.
+			sampler := adapter
+			if sampler == nil {
+				sampler = &lafkeAdapter{exe: *lafke, command: c.Command}
+			}
+			logf("%s: measuring the smallest, median and largest case, %d warm runs each", c.Name, *runs)
+			if rep.Perf.Samples, err = samplePerf(sampler, units[i], *runs, 4**unitTimeout); err != nil {
+				logf("%s: not measured: %v", c.Name, err)
+				rep.Perf.Note = strings.TrimSpace(rep.Perf.Note + " The sample runs failed: " + err.Error())
+				err = nil
+			}
+		}
 		timed := len(units[i]) == 1
 		if c.Timing != nil {
 			timed = *c.Timing

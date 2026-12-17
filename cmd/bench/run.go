@@ -10,14 +10,26 @@ import (
 	"time"
 )
 
+// memoryLimitMiB limits the address space of every tool that is run, when it is above zero; see
+// limitMemory. It is set once from -memory-limit-mib.
+var memoryLimitMiB int
+
 // measure runs lafke once and returns its wall time in seconds, peak memory in MiB and output.
+// See measureStats.
+func measure(lafke string, args []string, capture, incomplete bool, timeout time.Duration) (wall, rss float64, out []byte, err error) {
+	st, out, err := measureStats(lafke, args, capture, incomplete, timeout)
+	return st.Wall, st.RSS, out, err
+}
+
+// measureStats runs lafke once and returns what the run took and its output.
 // Exit code 1 means findings and counts as success. Exit code 2 is an operational error, but lafke
 // also uses it for a complete report that says some files could not be analyzed; that is accepted
 // when incomplete is set, and the report is checked when it is parsed.
-func measure(lafke string, args []string, capture, incomplete bool, timeout time.Duration) (wall, rss float64, out []byte, err error) {
+func measureStats(lafke string, args []string, capture, incomplete bool, timeout time.Duration) (runStats, []byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, lafke, args...)
+	exe, argv := limitMemory(lafke, args, memoryLimitMiB)
+	cmd := exec.CommandContext(ctx, exe, argv...)
 	// lafke starts the engine, so on a timeout the whole process group is killed.
 	killGroupOnCancel(cmd)
 	var buf bytes.Buffer
@@ -25,18 +37,22 @@ func measure(lafke string, args []string, capture, incomplete bool, timeout time
 		cmd.Stdout = &buf
 	}
 	start := time.Now()
-	err = cmd.Run()
-	wall = time.Since(start).Seconds()
+	err := cmd.Run()
+	st := runStats{Wall: time.Since(start).Seconds()}
 	if ctx.Err() != nil {
-		return wall, 0, nil, errTimeout
+		return st, nil, errTimeout
 	}
 	if ee, ok := err.(*exec.ExitError); ok && (ee.ExitCode() == 1 || (incomplete && ee.ExitCode() == 2)) {
 		err = nil
 	}
 	if err != nil {
-		return 0, 0, nil, fmt.Errorf("lafke %s: %w", strings.Join(args, " "), err)
+		return runStats{}, nil, fmt.Errorf("lafke %s: %w", strings.Join(args, " "), err)
 	}
-	return wall, peakRSSMiB(cmd.ProcessState), buf.Bytes(), nil
+	if ps := cmd.ProcessState; ps != nil {
+		st.CPU = (ps.UserTime() + ps.SystemTime()).Seconds()
+		st.RSS = peakRSSMiB(ps)
+	}
+	return st, buf.Bytes(), nil
 }
 
 // errTimeout is returned by measure when lafke did not finish in time.

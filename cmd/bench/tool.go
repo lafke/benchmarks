@@ -64,6 +64,7 @@ var errUnreadable = errors.New("the report could not be read")
 // judged: -1 when the command did not start. A run that outlives the context is killed with its
 // children and is errTimeout.
 func runCommand(ctx context.Context, exe string, args []string, dir string, env []string) ([]byte, runStats, int, error) {
+	exe, args = limitMemory(exe, args, memoryLimitMiB)
 	cmd := exec.CommandContext(ctx, exe, args...)
 	killGroupOnCancel(cmd)
 	cmd.Dir = dir
@@ -133,7 +134,7 @@ func (a *lafkeAdapter) Analyze(ctx context.Context, in toolInput) (toolOutput, e
 		timeout = time.Until(deadline)
 	}
 	args := append(append([]string{}, a.command...), in.Dir, "--format", "json", "--fail-on", "critical")
-	wall, rss, report, err := measure(a.exe, args, true, true, timeout)
+	st, report, err := measureStats(a.exe, args, true, true, timeout)
 	if err != nil {
 		return toolOutput{}, err
 	}
@@ -141,7 +142,7 @@ func (a *lafkeAdapter) Analyze(ctx context.Context, in toolInput) (toolOutput, e
 	if err != nil {
 		return toolOutput{}, err
 	}
-	return toolOutput{Findings: fs, Incomplete: incomplete, Stats: runStats{Wall: wall, RSS: rss}}, nil
+	return toolOutput{Findings: fs, Incomplete: incomplete, Stats: st}, nil
 }
 
 // ---- semgrep ----

@@ -331,14 +331,21 @@ func b2i(b bool) int {
 }
 
 // comparePerformance records the change of time and memory. Timings of two machines are not
-// comparable, so nothing is recorded for them, and the note says why.
+// comparable, and neither are timings measured while other analyses ran, so nothing is recorded
+// for them, and the note says why. A run that is not stable (see warmStats) is recorded but is
+// judged against its own spread.
 func (r *corpusRegress) comparePerformance(a, b corpusResult, sameMachine bool, th thresholds) {
 	r.Perf = nil
-	if a.Wall == nil || b.Wall == nil {
+	pa, pb := perfOfResult(a), perfOfResult(b)
+	if a.Wall == nil && b.Wall == nil && (len(pa) == 0 || len(pb) == 0) {
 		return
 	}
 	if !sameMachine {
 		r.Note = append(r.Note, "time and memory were measured on different machines and are not compared")
+		return
+	}
+	if (a.Report != nil && a.Report.Perf != nil && a.Report.Perf.Contended) || (b.Report != nil && b.Report.Perf != nil && b.Report.Perf.Contended) {
+		r.Note = append(r.Note, "time and memory of one result were measured with several analyses at a time and are not compared")
 		return
 	}
 	add := func(metric string, x, y *stats) {
@@ -349,8 +356,31 @@ func (r *corpusRegress) comparePerformance(a, b corpusResult, sameMachine bool, 
 		noise := math.Abs(y.Median-x.Median) <= math.Hypot(x.Stdev, y.Stdev)
 		r.Perf = append(r.Perf, perfChange{Metric: metric, Base: x.Median, Head: y.Median, ChangePct: round2(change), Noise: noise})
 	}
-	add("time", a.Wall, b.Wall)
-	add("memory", a.RSS, b.RSS)
+	if a.Wall != nil && b.Wall != nil {
+		add("time", a.Wall, b.Wall)
+		add("memory", a.RSS, b.RSS)
+	}
+	for _, c := range sortedKeys(pa) {
+		sa, sb := pa[c], pb[c]
+		if sb == nil {
+			continue
+		}
+		add("time (case "+c+")", &sa.Wall, &sb.Wall)
+		add("memory (case "+c+")", &sa.RSS, &sb.RSS)
+	}
+}
+
+// perfOfResult returns the warm runs of the sampled cases of a result, by case.
+func perfOfResult(c corpusResult) map[string]*warmStats {
+	out := map[string]*warmStats{}
+	if c.Report == nil || c.Report.Perf == nil {
+		return out
+	}
+	for i := range c.Report.Perf.Samples {
+		s := &c.Report.Perf.Samples[i]
+		out[s.Case] = &s.Warm
+	}
+	return out
 }
 
 // judge applies the thresholds. It can be called again with other thresholds.
@@ -401,7 +431,7 @@ func (r *corpusRegress) judge(th thresholds) {
 	}
 	for _, p := range r.Perf {
 		limit := th.MaxTimeIncreasePct
-		if p.Metric == "memory" {
+		if strings.HasPrefix(p.Metric, "memory") {
 			limit = th.MaxMemoryIncreasePct
 		}
 		if p.ChangePct > limit && !p.Noise {

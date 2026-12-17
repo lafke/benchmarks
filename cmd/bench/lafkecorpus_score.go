@@ -203,6 +203,9 @@ type corpusReport struct {
 	BySplit      map[string]*sliceStats `json:"by_split"`
 	ByGeneration map[string]*sliceStats `json:"by_generation"`
 
+	// Perf is the time and memory of the analyses; see perf.go. It is not part of any score.
+	Perf *perfReport `json:"performance,omitempty"`
+
 	Pairs       pairStats        `json:"pairs"`
 	Consistency consistencyStats `json:"consistency"`
 
@@ -252,6 +255,7 @@ func (lafkeCorpusSuite) evaluate(e *env, _ *corpus, units []unit, res map[string
 		}
 	}
 	slices.SortFunc(rep.verdicts, func(a, b *caseVerdict) int { return strings.Compare(a.Case.ID, b.Case.ID) })
+	rep.Perf = perfOf(units, res, cap(e.sem))
 	rep.aggregate()
 	return t.result(), rep, nil
 }
