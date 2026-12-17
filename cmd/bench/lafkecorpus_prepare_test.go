@@ -25,7 +25,7 @@ func TestPrepareMakesEveryCaseAUnitWithoutLabels(t *testing.T) {
 	e := &env{cache: t.TempDir()}
 	c := &corpus{Name: "lc", Kind: "lafke-corpus", Pin: pinFor(t, dir)}
 
-	units, x, err := e.openCorpus(c, dir)
+	units, x, err := e.openCorpus(c, dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,13 +77,13 @@ func TestPrepareStagesAgainWhenCalledAgain(t *testing.T) {
 	dir := writeExport(t, basic(), nil)
 	e := &env{cache: t.TempDir()}
 	c := &corpus{Name: "lc", Kind: "lafke-corpus", Pin: pinFor(t, dir)}
-	units, _, err := e.openCorpus(c, dir)
+	units, _, err := e.openCorpus(c, dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	stray := filepath.Join(units[0].Dir, "stray.py")
 	writeFile(t, stray, []byte("left over\n"))
-	if _, _, err := e.openCorpus(c, dir); err != nil {
+	if _, _, err := e.openCorpus(c, dir, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(stray); err == nil {
@@ -96,7 +96,7 @@ func TestPrepareRefusesAnExportThatIsNotPinned(t *testing.T) {
 	pin := pinFor(t, dir)
 	other := writeExport(t, basic()[:4], nil)
 	e := &env{cache: t.TempDir()}
-	_, _, err := e.openCorpus(&corpus{Name: "lc", Kind: "lafke-corpus", Pin: pin}, other)
+	_, _, err := e.openCorpus(&corpus{Name: "lc", Kind: "lafke-corpus", Pin: pin}, other, "")
 	if err == nil || !strings.Contains(err.Error(), "not the pinned one") {
 		t.Fatalf("got %v", err)
 	}

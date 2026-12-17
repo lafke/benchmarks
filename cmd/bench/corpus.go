@@ -127,4 +127,6 @@ type env struct {
 	// exports maps the name of a lafke-corpus entry to a local tree export that is evaluated
 	// instead of generating the corpus from its pinned revision.
 	exports map[string]string
+	// metadata maps the name of a lafke-corpus entry to the evaluation metadata of that export.
+	metadata map[string]string
 }

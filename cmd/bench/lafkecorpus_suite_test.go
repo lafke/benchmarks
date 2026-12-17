@@ -55,12 +55,12 @@ func TestPrepareUsesALocalExportWithoutTheNetwork(t *testing.T) {
 
 func TestACorpusToolCommandNeverTakesAHoldoutKey(t *testing.T) {
 	seed := int64(7)
-	cmds := corpusToolCommands("/src", "/gen", "/export", &corpusPin{Suite: "default", Seed: &seed})
-	if len(cmds) != 3 {
+	cmds := corpusToolCommands("/src", "/gen", "/export", "/meta", &corpusPin{Suite: "default", Seed: &seed})
+	if len(cmds) != 4 {
 		t.Fatalf("%v", cmds)
 	}
 	all := strings.Join(slices.Concat(cmds...), " ")
-	for _, want := range []string{"--locked", "--project /src", "generate --suite default --seed 7 --out /gen", "validate /gen", "export /gen --format tree --out /export"} {
+	for _, want := range []string{"--locked", "--project /src", "generate --suite default --seed 7 --out /gen", "validate /gen", "export /gen --format tree --out /export", "export /gen --format metadata --out /meta"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q is missing from %s", want, all)
 		}
@@ -76,7 +76,7 @@ func TestGeneratingNeedsUvAndSaysSo(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	e := &env{cache: t.TempDir()}
 	seed := int64(0)
-	_, err := e.generateExport(&corpus{Name: "lc", Kind: kindLafkeCorpus, Pin: &corpusPin{Suite: "default", Seed: &seed}})
+	_, _, err := e.generateExport(&corpus{Name: "lc", Kind: kindLafkeCorpus, Pin: &corpusPin{Suite: "default", Seed: &seed}})
 	if err == nil || !strings.Contains(err.Error(), "uv") || !strings.Contains(err.Error(), "-corpus-export") {
 		t.Fatalf("got %v", err)
 	}
@@ -90,9 +90,16 @@ func TestAnExportThatMatchesThePinIsReused(t *testing.T) {
 	if err := os.CopyFS(filepath.Join(e.cache, "lc", "export"), os.DirFS(dir)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.generateExport(c) // no uv and no network are needed
-	if err != nil || got != filepath.Join(e.cache, "lc", "export") {
-		t.Fatalf("got %q, %v", got, err)
+	x, err := loadExport(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(e.cache, "lc", "metadata"), os.DirFS(metaFor(t, x, nil))); err != nil {
+		t.Fatal(err)
+	}
+	got, meta, err := e.generateExport(c) // no uv and no network are needed
+	if err != nil || got != filepath.Join(e.cache, "lc", "export") || meta != filepath.Join(e.cache, "lc", "metadata") {
+		t.Fatalf("got %q, %q, %v", got, meta, err)
 	}
 }
 
@@ -142,7 +149,7 @@ func TestPinNamesTheGenerationAndTheVersions(t *testing.T) {
 func TestCorpusToolCommandsPassTheLanguageAndTheGenerator(t *testing.T) {
 	seed := int64(3)
 	p := &corpusPin{Suite: "hard-negative", Seed: &seed, Language: "java", Generator: "scenario"}
-	gen := corpusToolCommands("/src", "/gen", "/export", p)[0]
+	gen := corpusToolCommands("/src", "/gen", "/export", "/meta", p)[0]
 	line := strings.Join(gen, " ")
 	for _, want := range []string{"generate --suite hard-negative --seed 3", "--language java", "--generator scenario", "--out /gen"} {
 		if !strings.Contains(line, want) {
@@ -150,7 +157,7 @@ func TestCorpusToolCommandsPassTheLanguageAndTheGenerator(t *testing.T) {
 		}
 	}
 	// The classic default suite is generated as before.
-	plain := strings.Join(corpusToolCommands("/src", "/gen", "/export", &corpusPin{Suite: "default", Seed: &seed})[0], " ")
+	plain := strings.Join(corpusToolCommands("/src", "/gen", "/export", "/meta", &corpusPin{Suite: "default", Seed: &seed})[0], " ")
 	if strings.Contains(plain, "--language") || strings.Contains(plain, "--generator") {
 		t.Errorf("a plain pin must not add options: %s", plain)
 	}

@@ -24,9 +24,10 @@ func (lafkeCorpusSuite) check(c *corpus) error {
 // from the pinned revision of the corpus tool, and makes every case a unit.
 func (lafkeCorpusSuite) prepare(e *env, c *corpus) ([]unit, error) {
 	dir, source := e.exports[c.Name], sourceLocal
+	metaDir := e.metadata[c.Name]
 	if dir == "" {
 		var err error
-		if dir, err = e.generateExport(c); err != nil {
+		if dir, metaDir, err = e.generateExport(c); err != nil {
 			return nil, err
 		}
 		source = sourceGenerated
@@ -37,7 +38,14 @@ func (lafkeCorpusSuite) prepare(e *env, c *corpus) ([]unit, error) {
 		}
 		dir = abs
 	}
-	units, x, err := e.openCorpus(c, dir)
+	if metaDir != "" {
+		abs, err := filepath.Abs(metaDir)
+		if err != nil {
+			return nil, err
+		}
+		metaDir = abs
+	}
+	units, x, err := e.openCorpus(c, dir, metaDir)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dir, err)
 	}
@@ -59,7 +67,7 @@ func valueOr(s *string, other string) string {
 // corpusToolCommands are the arguments of uv that generate the pinned configuration into gen,
 // check it, and export it as a tree. No holdout key is given: the corpus is public, and
 // the export is refused if it holds a holdout case.
-func corpusToolCommands(src, gen, export string, p *corpusPin) [][]string {
+func corpusToolCommands(src, gen, export, metadata string, p *corpusPin) [][]string {
 	base := []string{"run", "--locked", "--project", src, "corpus"}
 	cmd := func(args ...string) []string { return append(append([]string{}, base...), args...) }
 	generate := cmd("generate", "--suite", p.Suite, "--seed", strconv.FormatInt(*p.Seed, 10), "--out", gen)
@@ -73,44 +81,53 @@ func corpusToolCommands(src, gen, export string, p *corpusPin) [][]string {
 		append(generate, "--quiet"),
 		cmd("validate", gen),
 		cmd("export", gen, "--format", "tree", "--out", export),
+		// The evaluation metadata is a separate export: a tool is never given it.
+		cmd("export", gen, "--format", "metadata", "--out", metadata),
 	}
 }
 
-// generateExport returns the tree export of the pinned corpus, generating it into the cache from
-// the pinned revision of the corpus tool unless an export that matches the pin is already there.
-func (e *env) generateExport(c *corpus) (string, error) {
+// generateExport returns the tree export of the pinned corpus and its evaluation metadata,
+// generating them into the cache from the pinned revision of the corpus tool unless exports that
+// match the pin are already there.
+func (e *env) generateExport(c *corpus) (string, string, error) {
 	base := filepath.Join(e.cache, c.Name)
-	export := filepath.Join(base, "export")
-	if x, err := loadExport(export); err == nil && x.checkPin(c.Pin) == nil && x.checkGenerated(c.Rev) == nil {
-		return export, nil
+	export, metadata := filepath.Join(base, "export"), filepath.Join(base, "metadata")
+	if x, err := loadExport(export); err == nil && x.checkPin(c.Pin) == nil && x.checkGenerated(c.Rev) == nil &&
+		x.attachMetadata(metadata, c.Pin) == nil {
+		return export, metadata, nil
 	}
 	uv, err := exec.LookPath("uv")
 	if err != nil {
-		return "", fmt.Errorf("uv is needed to generate the corpus from %s (https://docs.astral.sh/uv/); or give an export with -corpus-export %s=<directory>", c.Repo, c.Name)
+		return "", "", fmt.Errorf("uv is needed to generate the corpus from %s (https://docs.astral.sh/uv/); or give an export with -corpus-export %s=<directory>", c.Repo, c.Name)
 	}
 	src, gen := filepath.Join(base, "source"), filepath.Join(base, "generated")
 	if err := e.fetchRepo(src, c.Repo, c.Rev, nil); err != nil {
-		return "", fmt.Errorf("%w (for a repository you cannot fetch, give an export with -corpus-export %s=<directory>)", err, c.Name)
+		return "", "", fmt.Errorf("%w (for a repository you cannot fetch, give an export with -corpus-export %s=<directory>)", err, c.Name)
 	}
-	for _, dir := range []string{gen, export} {
+	for _, dir := range []string{gen, export, metadata} {
 		if err := os.RemoveAll(dir); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
-	for _, args := range corpusToolCommands(src, gen, export, c.Pin) {
+	for _, args := range corpusToolCommands(src, gen, export, metadata, c.Pin) {
 		cmd := exec.Command(uv, args...)
 		cmd.Env = append(os.Environ(), "UV_NO_PROGRESS=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return "", fmt.Errorf("corpus %s: %w: %s", args[4], err, tail(string(out), 2000))
+			return "", "", fmt.Errorf("corpus %s: %w: %s", args[4], err, tail(string(out), 2000))
 		}
 	}
 	// The export must be what the pinned revision wrote, not what an earlier checkout left.
-	if x, err := loadExport(export); err != nil {
-		return "", err
-	} else if err := x.checkGenerated(c.Rev); err != nil {
-		return "", err
+	x, err := loadExport(export)
+	if err != nil {
+		return "", "", err
 	}
-	return export, nil
+	if err := x.checkGenerated(c.Rev); err != nil {
+		return "", "", err
+	}
+	if err := x.attachMetadata(metadata, c.Pin); err != nil {
+		return "", "", err
+	}
+	return export, metadata, nil
 }
 
 func tail(s string, n int) string {

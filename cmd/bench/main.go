@@ -81,9 +81,10 @@ func run() error {
 	baseDir := flag.String("base-dir", "", "compare runs: a directory with the results of the run to start from (with -head-dir)")
 	headDir := flag.String("head-dir", "", "compare runs: a directory with the results of the run to compare to (with -base-dir)")
 	list := flag.Bool("list", false, "print the corpus names as a JSON array and exit")
-	var only, exportFlags multiFlag
+	var only, exportFlags, metadataFlags multiFlag
 	flag.Var(&only, "only", "run only this corpus (repeatable)")
 	flag.Var(&exportFlags, "corpus-export", "evaluate this local Lafke corpus tree export for a lafke-corpus entry, as name=directory (repeatable); it must match the pin of the entry")
+	flag.Var(&metadataFlags, "corpus-metadata", "the evaluation metadata of a local export, as name=directory (repeatable); it is verified against the export and the pin, and only used to slice the results")
 	pinDir := flag.String("corpus-pin", "", "verify the Lafke corpus tree export in this directory, print the pin for corpora.json and exit")
 	flag.Parse()
 
@@ -125,11 +126,22 @@ func run() error {
 	}
 	exports, err := parseExportFlags(exportFlags)
 	if err != nil {
-		return err
+		return fmt.Errorf("-corpus-export: %w", err)
 	}
-	for name := range exports {
-		if !slices.ContainsFunc(cfg.Corpora, func(c corpus) bool { return c.Name == name && c.Kind == kindLafkeCorpus }) {
-			return fmt.Errorf("-corpus-export: %q is not a %s corpus in %s", name, kindLafkeCorpus, *corporaFile)
+	metadata, err := parseExportFlags(metadataFlags)
+	if err != nil {
+		return fmt.Errorf("-corpus-metadata: %w", err)
+	}
+	for flagName, set := range map[string]map[string]string{"-corpus-export": exports, "-corpus-metadata": metadata} {
+		for name := range set {
+			if !slices.ContainsFunc(cfg.Corpora, func(c corpus) bool { return c.Name == name && c.Kind == kindLafkeCorpus }) {
+				return fmt.Errorf("%s: %q is not a %s corpus in %s", flagName, name, kindLafkeCorpus, *corporaFile)
+			}
+		}
+	}
+	for name := range metadata {
+		if exports[name] == "" {
+			return fmt.Errorf("-corpus-metadata: %q has no -corpus-export: metadata of a generated corpus is generated with it", name)
 		}
 	}
 	if *runs < 0 || *jobs < 1 {
@@ -154,7 +166,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	e := &env{cache: absCache, groups: newCWEGroups(cfg.CWEGroups), sem: make(chan struct{}, *jobs), exports: exports}
+	e := &env{cache: absCache, groups: newCWEGroups(cfg.CWEGroups), sem: make(chan struct{}, *jobs), exports: exports, metadata: metadata}
 	res := result{
 		Date: time.Now().UTC().Format(time.RFC3339),
 		Env: environment{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(),

@@ -108,6 +108,9 @@ type exportedCase struct {
 	PairID    string
 	ParentID  string
 	Split     string
+
+	// Meta is the evaluation metadata of the case, when it was given. Only the scorer reads it.
+	Meta *caseMeta
 }
 
 // Generation is how the case was made: written by a template, or derived from a parent.
@@ -127,6 +130,8 @@ type treeExport struct {
 	FilesDigest string // see filesDigest
 	Cases       []*exportedCase
 	byID        map[string]*exportedCase
+	// Metadata is the evaluation metadata, when it was given with the export.
+	Metadata *metadataExport
 }
 
 type indexRecord struct {
@@ -474,6 +479,9 @@ type corpusPin struct {
 	GeneratorVersion string `json:"generator_version,omitempty"`
 	SchemaVersion    int    `json:"schema_version,omitempty"`
 	TemplateVersion  int    `json:"template_version,omitempty"`
+	// MetadataDigest is the sha256 of eval-metadata.jsonl. It fixes how the cases are sliced, as
+	// FilesDigest fixes what they are. It is checked whenever the metadata is loaded.
+	MetadataDigest string `json:"metadata_digest,omitempty"`
 }
 
 // corpusLanguages are the values of `corpus generate --language`, less "all".

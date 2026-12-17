@@ -25,19 +25,20 @@ func pinOf(x *treeExport, suite string) *corpusPin {
 		Cases: len(x.Cases), CorpusVersion: m.CorpusVersion,
 		Language: m.configString("language", "python"), Generator: m.configString("generator", "classic"),
 		GeneratorVersion: m.GeneratorVersion, SchemaVersion: m.SchemaVersion, TemplateVersion: m.TemplateVersion,
+		MetadataDigest: x.Metadata.digest(),
 	}
 }
 
-// parseExportFlags reads the name=directory values of -corpus-export.
+// parseExportFlags reads the name=directory values of -corpus-export and -corpus-metadata.
 func parseExportFlags(values []string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, v := range values {
 		name, dir, ok := strings.Cut(v, "=")
 		if !ok || name == "" || dir == "" {
-			return nil, fmt.Errorf("-corpus-export wants name=directory, got %q", v)
+			return nil, fmt.Errorf("the flag wants name=directory, got %q", v)
 		}
 		if _, dup := out[name]; dup {
-			return nil, fmt.Errorf("-corpus-export names %q twice", name)
+			return nil, fmt.Errorf("the flag names %q twice", name)
 		}
 		out[name] = dir
 	}
@@ -45,13 +46,20 @@ func parseExportFlags(values []string) (map[string]string, error) {
 }
 
 // openCorpus verifies the export in dir against the pin of c and stages its cases, one unit each.
-func (e *env) openCorpus(c *corpus, dir string) ([]unit, *treeExport, error) {
+// metaDir is the evaluation metadata of the export, or empty when there is none; it is verified
+// and joined to the cases, and is never staged.
+func (e *env) openCorpus(c *corpus, dir, metaDir string) ([]unit, *treeExport, error) {
 	x, err := loadExport(dir)
 	if err != nil {
 		return nil, nil, err
 	}
 	if err := x.checkPin(c.Pin); err != nil {
 		return nil, nil, err
+	}
+	if metaDir != "" {
+		if err := x.attachMetadata(metaDir, c.Pin); err != nil {
+			return nil, nil, err
+		}
 	}
 	stage := filepath.Join(e.cache, c.Name, "cases")
 	if err := x.stage(stage); err != nil {

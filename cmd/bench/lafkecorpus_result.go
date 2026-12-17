@@ -24,6 +24,8 @@ type exportInfo struct {
 	Cases            int            `json:"cases"`
 	ByStatus         map[string]int `json:"by_status"`
 	Splits           map[string]int `json:"splits"`
+	// Metadata is the evaluation metadata that the results are sliced by, or nil when none was given.
+	Metadata *metadataInfo `json:"metadata,omitempty"`
 }
 
 func (x *treeExport) info() *exportInfo {
@@ -35,12 +37,17 @@ func (x *treeExport) info() *exportInfo {
 			config[k] = v
 		}
 	}
-	return &exportInfo{
+	out := &exportInfo{
 		CorpusVersion: m.CorpusVersion, SchemaVersion: m.SchemaVersion, GeneratorVersion: m.GeneratorVersion,
 		TemplateVersion: m.TemplateVersion, SourceGit: m.SourceRevision.Git, SourceDirty: m.SourceRevision.Dirty,
 		Config: config, ConfigHash: m.ConfigHash, Seed: *m.Seed, FilesDigest: x.FilesDigest, ManifestSHA256: x.ManifestSHA,
 		Cases: len(x.Cases), ByStatus: m.Counts.ByStatus, Splits: m.Splits,
 	}
+	if x.Metadata != nil {
+		info := x.Metadata.Info
+		out.Metadata = &info
+	}
+	return out
 }
 
 // discrepancy is a case where lafke and the expectation disagree, or where there is no
