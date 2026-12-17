@@ -509,7 +509,7 @@ The other workflows run only when started, except CI:
 
 | Workflow | When | What it does |
 | --- | --- | --- |
-| [CI](.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet` (also for Windows) and `go test`; it runs no benchmark and needs no `lafke` |
+| [CI](.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet` (also for Windows), `go test` and `actionlint` on the workflows; it runs no benchmark and needs no `lafke` |
 | [Benchmark](.github/workflows/bench.yml) | as above | with its `tier` input, a per-suite, per-language or full run: `extended` lists the suites by purpose and language, `full` the large ones, and `corpora` picks names |
 | [Regression check](.github/workflows/regression.yml) | on demand | runs a compact suite (by default `lafke-corpus-regression` and `lafke-corpus-smoke`) with two engine releases, one job at a time, and fails when `regression-thresholds.json` is crossed or the runs cannot be compared |
 | [Cross-tool comparison](.github/workflows/cross-tool.yml) | on demand | runs Lafke and Semgrep (and CodeQL when a bundle tag is given) on the same entries and writes the side-by-side report; a tool that was not run is named as unverified |

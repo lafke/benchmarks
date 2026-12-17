@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   checks:
-    name: Format, vet and test
+    name: Format, vet, test and lint the workflows
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,3 +35,7 @@ jobs:
         run: GOOS=windows go vet ./...
       - name: go test
         run: go test ./...
+      # Checks the workflows, and the shell in them with shellcheck, which the runner has. The
+      # version is pinned, and Go checks the module against its checksum database.
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12

@@ -55,7 +55,8 @@ is public.
 - Use only the Go standard library, with no CGO.
 - Before committing a change to `cmd/bench`, run `gofmt -l cmd` (must print nothing),
   `go vet ./...`, `GOOS=windows go vet ./...` and `go run ./cmd/bench -runs 0 -only <corpus>` for
-  each corpus the change touches. Say so if one cannot run.
+  each corpus the change touches. Say so if one cannot run. A change to a workflow also runs
+  `actionlint` (`go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12`).
 - Write the name `Lafke` with a capital L in prose, and lowercase `lafke` only for code,
   commands, package names and URLs.
 - Code, comments, commit messages, and everything published to GitHub are in English.
