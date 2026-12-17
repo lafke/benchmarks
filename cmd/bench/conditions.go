@@ -1,11 +1,15 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -39,7 +43,10 @@ type toolInfo struct {
 	Version       string `json:"version"`
 	Engine        string `json:"engine,omitempty"`
 	EngineVersion string `json:"engine_version,omitempty"`
-	Protocol      int    `json:"protocol,omitempty"`
+	// EngineSHA256 is the digest of the engine binary. Builds that report the same version, such as
+	// two local builds called "dev", differ in it.
+	EngineSHA256 string `json:"engine_sha256,omitempty"`
+	Protocol     int    `json:"protocol,omitempty"`
 	// Rules says which rules a tool that reads them was run with: the repository and the commit
 	// they were fetched at, or "unpinned: ..." for rules that are not one commit.
 	Rules string `json:"rules,omitempty"`
@@ -192,6 +199,61 @@ func parseToolInfo(name, version, status string) toolInfo {
 		}
 	}
 	return info
+}
+
+// statusPath finds the path of the engine in the output of lafke engine status.
+func statusPath(status string) string {
+	for _, l := range strings.Split(status, "\n") {
+		if v, ok := strings.CutPrefix(l, "engine:"); ok {
+			path, _, _ := strings.Cut(strings.TrimSpace(v), " ")
+			return path
+		}
+	}
+	return ""
+}
+
+// engineDigest is the SHA-256 of the engine binary named in the status, or "" when the status
+// names none or the file cannot be read.
+func engineDigest(status string) string {
+	path := statusPath(status)
+	if path == "" || path == "none" {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+var absPathRe = regexp.MustCompile(`^(/|[A-Za-z]:[\\/])`)
+
+// publicStatus keeps the output of lafke engine status without the paths of this machine: each
+// absolute path is cut down to its last element, so that a result can be shared.
+func publicStatus(status string) string {
+	lines := strings.Split(status, "\n")
+	for i, l := range lines {
+		words := strings.Split(l, " ")
+		for j, w := range words {
+			if absPathRe.MatchString(w) {
+				trail := ""
+				if strings.HasSuffix(w, ":") {
+					w, trail = strings.TrimSuffix(w, ":"), ":"
+				}
+				if k := strings.LastIndexAny(w, `/\`); k >= 0 {
+					w = w[k+1:]
+				}
+				words[j] = w + trail
+			}
+		}
+		lines[i] = strings.Join(words, " ")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // benchRevision is the revision of this program's repository, when it is run from one.

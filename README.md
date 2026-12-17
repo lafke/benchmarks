@@ -337,7 +337,9 @@ the engine and protocol), the revision of this program, the number of runs and j
 the scoring scheme and a digest of `cwe_groups`, and for each corpus the revision, the command, a digest
 of the entry, and what the export says about itself (corpus, schema and generator versions,
 `config_hash`, `files_digest`, the digest of the metadata and the revision that wrote it). The machine
-is recorded with the CPU model, memory and kernel where the platform tells them.
+is recorded with the CPU model, memory and kernel where the platform tells them. The engine is
+recorded by its version and by the SHA-256 of its binary, because two local builds can both call
+themselves `dev`; the result keeps no path of the machine it ran on.
 
 The comparison commands compare only what was scored under the same conditions. A corpus that differs
 in any recorded condition both results have is listed under "Not compared" with the names of the

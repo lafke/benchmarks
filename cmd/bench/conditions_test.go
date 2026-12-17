@@ -210,3 +210,48 @@ func TestTheLafkeCorpusTableLeavesTheConditionsToTheCaller(t *testing.T) {
 		t.Fatalf("the table judges the content again:\n%s", md)
 	}
 }
+
+const statusWithPaths = "protocol: 1\nengine:   /home/someone/work/lafke-engine (v0.3.1)\ninstalled in /home/someone/.cache/lafke/engine:\n  v0.3.0\n  v0.3.1"
+
+func TestTheEnvironmentHoldsNoPathOfThisMachine(t *testing.T) {
+	got := publicStatus(statusWithPaths)
+	if strings.Contains(got, "/home/") || strings.Contains(got, "someone") {
+		t.Fatalf("a path of this machine is kept:\n%s", got)
+	}
+	// What tells two engines apart is kept: the name of the binary, its version, and the versions installed.
+	for _, want := range []string{"protocol: 1", "lafke-engine (v0.3.1)", "v0.3.0", "v0.3.1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is gone from\n%s", want, got)
+		}
+	}
+	if engineName(got) != "lafke-engine (v0.3.1)" {
+		t.Errorf("engine name %q", engineName(got))
+	}
+	if win := publicStatus(`engine: C:\Users\someone\bin\lafke-engine.exe (v1)`); strings.Contains(win, "someone") {
+		t.Errorf("a Windows path is kept: %s", win)
+	}
+}
+
+func TestTheBuildOfTheEngineIsToldApartByItsDigest(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "a"), 0o755)
+	os.Mkdir(filepath.Join(dir, "b"), 0o755)
+	one, two := filepath.Join(dir, "a", "lafke-engine"), filepath.Join(dir, "b", "lafke-engine")
+	os.WriteFile(one, []byte("engine build 1"), 0o755)
+	os.WriteFile(two, []byte("engine build 2"), 0o755)
+	status := func(p string) string { return "protocol: 1\nengine:   " + p + " (dev)\n" }
+	a, b := engineDigest(status(one)), engineDigest(status(two))
+	if len(a) != 64 || a == b || a != engineDigest(status(one)) {
+		t.Fatalf("digests %q %q", a, b)
+	}
+	// Two builds that both call themselves "dev" are the same version for every other field.
+	if parseToolInfo("lafke", "dev", status(one)) != parseToolInfo("lafke", "dev", status(two)) {
+		t.Fatal("the builds differ in a field other than the digest")
+	}
+	if got := engineDigest("engine: none"); got != "" {
+		t.Fatalf("digest %q of an engine that is not there", got)
+	}
+	if got := engineDigest(status(filepath.Join(dir, "missing"))); got != "" {
+		t.Fatalf("digest %q of a file that is not there", got)
+	}
+}

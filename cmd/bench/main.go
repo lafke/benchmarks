@@ -232,8 +232,9 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		env0.Lafke, env0.Engine = version, engine
+		env0.Lafke, env0.Engine = version, publicStatus(engine)
 		toolInfo0 = parseToolInfo("lafke", version, engine)
+		toolInfo0.EngineSHA256 = engineDigest(engine)
 	} else if adapter, toolInfo0, err = setupTool(*toolName, tools, e, nil); err != nil {
 		return err
 	}
