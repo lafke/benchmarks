@@ -1,0 +1,11 @@
+{
+  "semgrep": {
+    "version": "1.189.0",
+    "rules": {
+      "repo": "https://github.com/semgrep/semgrep-rules.git",
+      "rev": "bcee624f7732fd29d7fea9a3256a4aa9d3a9bbe3",
+      "paths": ["python", "javascript", "typescript", "go", "java", "php", "ruby", "csharp", "kotlin"]
+    },
+    "config": ["python", "javascript", "typescript", "go", "java", "php", "ruby", "csharp", "kotlin"]
+  }
+}

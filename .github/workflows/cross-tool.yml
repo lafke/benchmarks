@@ -1,0 +1,192 @@
+name: Cross-tool comparison
+
+# Runs lafke and Semgrep (and CodeQL when a bundle is named) on the same Lafke corpus entries and puts
+# the results side by side on the cases every tool analyzed. It ranks nothing; the report says
+# what each tool did not cover. It only runs when started, and a tool that is not run is named in
+# the report as unverified.
+on:
+  workflow_dispatch:
+    inputs:
+      corpora:
+        description: Comma-separated lafke-corpus entries to run (any tier)
+        default: lafke-corpus-smoke
+      lafke-version:
+        description: lafke release tag to run, such as v0.1.0 (empty for the latest)
+        default: ""
+      codeql-bundle:
+        description: CodeQL bundle release tag of github/codeql-action, such as codeql-bundle-v2.20.0 (empty to leave CodeQL out)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      corpora: ${{ steps.plan.outputs.corpora }}
+      semgrep: ${{ steps.plan.outputs.semgrep }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: plan
+        env:
+          SELECTED: ${{ inputs.corpora }}
+        run: |
+          set -euo pipefail
+          all=$(go run ./cmd/bench -list -tier all)
+          list=$(jq -c --arg s "$SELECTED" '[ .[] | select(startswith("lafke-corpus")) | select(. as $n | ($s | split(",") | map(gsub(" "; "")) | index($n))) ]' <<<"$all")
+          [ "$(jq length <<<"$list")" -gt 0 ] || { echo "no lafke-corpus entry matches: $SELECTED" >&2; exit 1; }
+          {
+            echo "corpora=$list"
+            echo "semgrep=$(jq -r .semgrep.version tools.json)"
+          } >> "$GITHUB_OUTPUT"
+
+  lafke:
+    name: lafke on ${{ matrix.corpus }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        corpus: ${{ fromJSON(needs.plan.outputs.corpora) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - name: Install lafke and the engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INSTALL_DIR: ${{ runner.temp }}/lafke-bin
+          VERSION: ${{ inputs.lafke-version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$INSTALL_DIR"
+          curl -fsSL https://lafke.sh/install | sh
+          echo "$INSTALL_DIR" >> "$GITHUB_PATH"
+      - name: Run
+        env:
+          CORPUS: ${{ matrix.corpus }}
+        run: go run ./cmd/bench -only "$CORPUS" -runs 0 -out results/lafke -summary=false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-lafke-${{ matrix.corpus }}
+          path: results/
+          if-no-files-found: error
+          retention-days: 1
+
+  semgrep:
+    name: semgrep on ${{ matrix.corpus }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        corpus: ${{ fromJSON(needs.plan.outputs.corpora) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - name: Install Semgrep at the version in tools.json
+        env:
+          SEMGREP: ${{ needs.plan.outputs.semgrep }}
+        run: |
+          set -euo pipefail
+          uv tool install "semgrep==$SEMGREP"
+          semgrep --version
+      # The rules are fetched at the commit in tools.json when the run starts; they are not part
+      # of this repository.
+      - name: Run
+        env:
+          CORPUS: ${{ matrix.corpus }}
+        run: go run ./cmd/bench -tool semgrep -tools tools.json -only "$CORPUS" -runs 0 -out results/semgrep -summary=false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-semgrep-${{ matrix.corpus }}
+          path: results/
+          if-no-files-found: error
+          retention-days: 1
+
+  codeql:
+    name: codeql on ${{ matrix.corpus }}
+    needs: plan
+    if: ${{ inputs.codeql-bundle != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        corpus: ${{ fromJSON(needs.plan.outputs.corpora) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      # The bundle holds the CLI and the query packs of one release, so the tag pins both.
+      - name: Install the CodeQL bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ inputs.codeql-bundle }}
+        run: |
+          set -euo pipefail
+          [[ "$BUNDLE" =~ ^codeql-bundle-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a bundle tag: $BUNDLE" >&2; exit 1; }
+          gh release download "$BUNDLE" --repo github/codeql-action --pattern codeql-bundle-linux64.tar.gz --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/codeql-bundle-linux64.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/codeql" >> "$GITHUB_PATH"
+      - name: Run
+        env:
+          CORPUS: ${{ matrix.corpus }}
+        run: go run ./cmd/bench -tool codeql -only "$CORPUS" -runs 0 -out results/codeql -summary=false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-codeql-${{ matrix.corpus }}
+          path: results/
+          if-no-files-found: error
+          retention-days: 1
+
+  report:
+    name: Side by side
+    needs: [lafke, semgrep, codeql]
+    if: ${{ !cancelled() && needs.lafke.result == 'success' && needs.semgrep.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cross-*
+          merge-multiple: true
+          path: results
+      - name: Report
+        run: |
+          set -euo pipefail
+          dirs=(-cross-dir results/lafke -cross-dir results/semgrep)
+          if [ -d results/codeql ]; then dirs+=(-cross-dir results/codeql); fi
+          go run ./cmd/bench "${dirs[@]}" -cross-json results/cross-tool.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-tool-results
+          path: results/

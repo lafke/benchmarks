@@ -413,3 +413,22 @@ func TestToolLine(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// The files the workflows read must load with the code that reads them.
+func TestTheFilesOfTheRepositoryLoad(t *testing.T) {
+	cfg, err := loadTools(filepath.Join("..", "..", "tools.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := cfg["semgrep"]
+	if s.Version == "" || s.Rules == nil || !fullRevRe.MatchString(s.Rules.Rev) {
+		t.Fatalf("semgrep is not pinned: %+v", s)
+	}
+	th, err := loadThresholds(filepath.Join("..", "..", "regression-thresholds.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.MaxNewFN != 0 || th.MaxNewFP != 0 {
+		t.Fatalf("the regression check is not strict: %+v", th)
+	}
+}
