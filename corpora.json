@@ -640,6 +640,504 @@
         "cases": 1008,
         "corpus_version": "0.1.0"
       }
+    },
+    {
+      "name": "lafke-corpus-smoke",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "smoke",
+        "seed": 0,
+        "config_hash": "e4a19af750dc99fe1149687f65ce2c7b5aba6779f9de7efb33b0a2d39e1d1843",
+        "files_digest": "d0c1306d82328794c2fd8722543b7c565f7e45b4d8da6cce7c6f88ca0201fa8e",
+        "cases": 96,
+        "corpus_version": "0.1.0",
+        "language": "python",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "8ca4860ec9d4074f95c731cdcec2cf4f734beb4a113a5040142d662c28675e32"
+      }
+    },
+    {
+      "name": "lafke-corpus-hard-negative",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "hard-negative",
+        "seed": 0,
+        "config_hash": "23e657c2bf4d68b895cbf14beb05fb2a8b9016540ed12ac46a575bc27cc3ddc8",
+        "files_digest": "4ff248f951eba024ff14e4309d775cb1b3fab404f12c80fa7dcd48218676d51f",
+        "cases": 2430,
+        "corpus_version": "0.1.0",
+        "language": "python",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "ab69a233ce89284b9bd0f461ef113a886d7c48f9adeab93ab591747b553c455a"
+      }
+    },
+    {
+      "name": "lafke-corpus-interprocedural",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "interprocedural",
+        "seed": 0,
+        "config_hash": "23e9369cb832f274e7ed9fe47937dba5971b6303f0b90c1d09e1533eef180211",
+        "files_digest": "2b4f2480ebb71b65e41079c9c17fe77a627893002084094ffecf9e9f531ee1d5",
+        "cases": 2426,
+        "corpus_version": "0.1.0",
+        "language": "python",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "0b569012336e58fd0a9cec100eaa377596387e57de0e67c4aa459771a79978a0"
+      }
+    },
+    {
+      "name": "lafke-corpus-cross-file",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "cross-file",
+        "seed": 0,
+        "config_hash": "65ba436db1750bb8c5528a9c56aa8d097138b77dd9ba95653d4d886487283ed4",
+        "files_digest": "447d2e57b346d542fc464e1ca3830c86a6ac2ee7148301ec4bb97f24ba9ac85a",
+        "cases": 2420,
+        "corpus_version": "0.1.0",
+        "language": "python",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "53ccb4b2e425a97b8936eee6b923a2d15c5efbe61e743db36d2972b5e7f90296"
+      }
+    },
+    {
+      "name": "lafke-corpus-framework",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "framework",
+        "seed": 0,
+        "config_hash": "70c8ff8c0081764550743ec9f4046cfff21e51b44ebc0b0729e81854d0b1389d",
+        "files_digest": "e32782c0fc82c52c47be987d1222cad392d064ada6ebd73e1b01b7c302ecb3fd",
+        "cases": 2434,
+        "corpus_version": "0.1.0",
+        "language": "python",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "989c0413f5f91dc32e0d4b2358b73397c7240fb77c0ee4dc26754ff9739cef72"
+      }
+    },
+    {
+      "name": "lafke-corpus-regression",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "regression",
+        "seed": 0,
+        "config_hash": "0d4aa3defea3da04fd60e97ff313008e6f4e11cc40c31d062ad1830492a658c7",
+        "files_digest": "8b6e7266e7b8b6abee7bcd3de936d2ba7c86219b7a1927d91237604042c20c44",
+        "cases": 480,
+        "corpus_version": "0.1.0",
+        "language": "python",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "0d691d3a0dcbd5e207aabf08c39e3b2dad1809d3fe03f4a9a665444d1a53afe1"
+      }
+    },
+    {
+      "name": "lafke-corpus-evaluation",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "evaluation",
+        "seed": 0,
+        "config_hash": "95889c7829472bbe1ec854571f305f2df523d2f6f5e5895ac00db8c928477172",
+        "files_digest": "b104334555e530a0a96acafe347b28d1e98c32f8cd78637d576da667b4447ca1",
+        "cases": 11364,
+        "corpus_version": "0.1.0",
+        "language": "python",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "21e2a3d1ee5f87d8cfc0d4779b47e7956dc24e134bb40400fb8d350400761002"
+      }
+    },
+    {
+      "name": "lafke-corpus-csharp",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "csharp",
+        "seed": 0,
+        "config_hash": "7d220e07336225f8c417664373ca6a4271dec20b3898421825374f5b764b25ef",
+        "files_digest": "d9e0f11739fd84c875812a9b5e2105479165c23f315f079b4b1c53269d3aebcd",
+        "cases": 824,
+        "corpus_version": "0.1.0",
+        "language": "csharp",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "a3190bbea7dfa2382904b044d69b9f7fd74c95e73c302bee344934e8d7b875ef"
+      }
+    },
+    {
+      "name": "lafke-corpus-java",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "java",
+        "seed": 0,
+        "config_hash": "dbe99d2a764e0eee61ced8ee7eefe526bddb8b311f43576c0a4a9681200d851c",
+        "files_digest": "a396ad80303578cd7ab06771d49ccbc71bb1be28aa20d095e4d4190b56934cf3",
+        "cases": 907,
+        "corpus_version": "0.1.0",
+        "language": "java",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "fc8f1a7bd21128c50390dc3d55111aa3a391fdb61052b5995477252305d6a0c5"
+      }
+    },
+    {
+      "name": "lafke-corpus-kotlin",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "kotlin",
+        "seed": 0,
+        "config_hash": "8aa694b2e0a674be9096abe4c8ff7972f527df27d48948f0ce31a50b13acd3ec",
+        "files_digest": "d4a137bb44191a7506d6d99c971e6b66dac44e0ba13b6baa2dd6eceaba971d85",
+        "cases": 879,
+        "corpus_version": "0.1.0",
+        "language": "kotlin",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "9473b91626bb3d8d582291ccfd02b85c9df20f3828c8b3663242c156e4a12eea"
+      }
+    },
+    {
+      "name": "lafke-corpus-ruby",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "ruby",
+        "seed": 0,
+        "config_hash": "829ef49f701b5192fd021d5cf8794cd6c0165ac7197477dd40a8c1e0d3b3908f",
+        "files_digest": "6efa27557397473d3fa42db4a8e41588eb5a911c9de82d10e34d241592be03f5",
+        "cases": 963,
+        "corpus_version": "0.1.0",
+        "language": "ruby",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "c0f6a6918e5734e075e4b6aa33d7803def2ba332c96f97912789a68bbae7a1cd"
+      }
+    },
+    {
+      "name": "lafke-corpus-tsx",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "tsx",
+        "seed": 0,
+        "config_hash": "e742e489b4ecb9e8691717c6087a01bc7afc3457dbc9f53ea4f37c2362286c96",
+        "files_digest": "e3f1e39960db7badf8835272d1a49ad37fe43dfb40ce9ae8f2494f0bf941d056",
+        "cases": 978,
+        "corpus_version": "0.1.0",
+        "language": "tsx",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "ccbeb274dd9cc2c8d26dfcc1b0256d6bff5d49d2cf10307a93905619b5393249"
+      }
+    },
+    {
+      "name": "lafke-corpus-go",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "go",
+        "seed": 0,
+        "config_hash": "4cf977afd196f3692136ab29cb74e5bbe6c8ab946fda3b7457e867eefeceedcf",
+        "files_digest": "801fcb45d092ba4776fe5041569522ae18fb1302e5da0f6f16a0feeec22311bd",
+        "cases": 1026,
+        "corpus_version": "0.1.0",
+        "language": "go",
+        "generator": "classic",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "325f056012b7a11b767946033bb7eb69f417d489a1b08ff233e0a048e08dc040"
+      }
+    },
+    {
+      "name": "lafke-corpus-javascript",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "javascript",
+        "seed": 0,
+        "config_hash": "8cd72a3cc86534ef367e82ae664d536572d5d597ee0d9b9480544f21d6b6b2b1",
+        "files_digest": "389684cc3a2192927316321c4fb923021e0521bbfcd481be1bc38503cae802d7",
+        "cases": 1029,
+        "corpus_version": "0.1.0",
+        "language": "javascript",
+        "generator": "classic",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "83c7fcb3f57416929c740bcb92cc14b0fad9673840ae82a90de3826c45337a85"
+      }
+    },
+    {
+      "name": "lafke-corpus-php",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "php",
+        "seed": 0,
+        "config_hash": "9a6168639f5e28b9cfc9c64e3de757bf48c520805eeb2b74684920ae6b4b7677",
+        "files_digest": "c1649c8040b1299016301a3de9b90ed11812c590d480eb94dd2e17d33cdd414d",
+        "cases": 1047,
+        "corpus_version": "0.1.0",
+        "language": "php",
+        "generator": "classic",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "84b85bfc8ae0c6374fc853d51ba7c23934e3031dd22a36b3d6c31cbff7b4665c"
+      }
+    },
+    {
+      "name": "lafke-corpus-typescript",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "typescript",
+        "seed": 0,
+        "config_hash": "3faf4a66323325e47bcce961b83a5c990bea1e97dcd5c0eb81e6aa5d0906db9c",
+        "files_digest": "d6c296b76d7b6b175a0983b038fb5079152f2f26908424c1226101b94ed17953",
+        "cases": 1032,
+        "corpus_version": "0.1.0",
+        "language": "typescript",
+        "generator": "classic",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "6b68992dd0e5305d3ecce43a77a3a177ad8d0e5c2da310f49d198748fbd0f01c"
+      }
+    },
+    {
+      "name": "lafke-corpus-scenario-go",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "smoke",
+        "seed": 0,
+        "config_hash": "ede38b2dab701f640c858f6488d99b56916c804cfb252f4f0abba8359fc18505",
+        "files_digest": "86c52163e2a3a0d0981bf14e943b580600b6b6c96de7f8b8e355aea33d4d7ba5",
+        "cases": 96,
+        "corpus_version": "0.1.0",
+        "language": "go",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "b7f8b4ce768144da12d0d7db8f4cb02b0e58e356940884b25405c9fd0b0089bb"
+      }
+    },
+    {
+      "name": "lafke-corpus-scenario-javascript",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "smoke",
+        "seed": 0,
+        "config_hash": "3aac8a8c62350a900efe458834e9727bce5ac60ebbe1bad72544bfab50ee8a07",
+        "files_digest": "48bc9a7cbb3cf5c4fc6e9f20e1fd5deb6e26ae83e99b9f47cf053809c1eb7c86",
+        "cases": 98,
+        "corpus_version": "0.1.0",
+        "language": "javascript",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "fac76135597107f791bbd02378e87e03e24d76da7be9ff2de30e24dc9aa08215"
+      }
+    },
+    {
+      "name": "lafke-corpus-scenario-php",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "smoke",
+        "seed": 0,
+        "config_hash": "082dc0232fc19ebdbdfbc1d5ab0f9ac19c2e8eb0942fc2bfad2872e1f729c5c0",
+        "files_digest": "5672db0191b7d06e96d1942d12b8825f308393e8958219fe1a545e7a6b2669e6",
+        "cases": 96,
+        "corpus_version": "0.1.0",
+        "language": "php",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "53e3bf726563bbff467730f987e7d337525a6f776dacc000ae3e365ad7e12705"
+      }
+    },
+    {
+      "name": "lafke-corpus-scenario-typescript",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "smoke",
+        "seed": 0,
+        "config_hash": "a61f4960d1b16d852989c04f7c6e1922ef40c6e32c49ecc88476806e561161a0",
+        "files_digest": "60f8a2eaec8614c18fb6f249c665cf1b94c10873e0e13b2f30274764b83f0c52",
+        "cases": 96,
+        "corpus_version": "0.1.0",
+        "language": "typescript",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "d6fdc8cd917138c1e1bb85e0465d3a8b5c461da7fb751c94cfbcfb561530ebcd"
+      }
+    },
+    {
+      "name": "lafke-corpus-iac",
+      "kind": "lafke-corpus-iac",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "extended",
+      "pin": {
+        "suite": "iac",
+        "seed": null,
+        "config_hash": "",
+        "files_digest": "413482265e9ba3d274c6abb240781460342a48e07f5b7c42cfa6effb670c1daa",
+        "cases": 46,
+        "corpus_version": "0.1.0"
+      }
     }
   ]
 }
