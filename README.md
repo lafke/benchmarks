@@ -191,7 +191,10 @@ not timed, because starting `lafke` once per small case measures the start, not 
 
 **How a case is scored.** A finding belongs to a case when its CWE is the case's CWE or one of its
 group, and its location is inside one of the expected locations of the case. The location is the file
-and line range recorded for the sink, with no tolerance.
+and line range recorded for the sink, with no tolerance unless `-location-tolerance N` is given: a
+finding up to N lines outside the range then counts as at it, for every case alike. The tolerance is a
+condition of the scoring, so results scored with different ones are not compared. It exists for tools
+that report the line of the source instead of the sink; an exact match is the default.
 
 | Label | Finding of the weakness at the location | Otherwise |
 | --- | --- | --- |

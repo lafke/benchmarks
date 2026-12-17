@@ -85,6 +85,7 @@ func run() error {
 	corporaFile := flag.String("corpora", "corpora.json", "corpora definition")
 	cache := flag.String("cache", ".cache", "where corpora are fetched")
 	unitTimeout := flag.Duration("unit-timeout", 10*time.Minute, "give up on one lafke run after this long; the unit then has no findings")
+	tolerance := flag.Int("location-tolerance", 0, "lines outside an expected location where a finding still counts as being at it (Lafke corpus; 0 is an exact match); recorded as a condition of the scoring")
 	memLimit := flag.Int("memory-limit-mib", 0, "limit the address space of every tool run to this many MiB (ulimit -v; Unix only); 0 is no limit")
 	out := flag.String("out", "results", "directory for the JSON result")
 	merge := flag.String("merge", "", "merge the JSON results in this directory into one job summary and exit")
@@ -193,6 +194,10 @@ func run() error {
 		return fmt.Errorf("-memory-limit-mib needs a shell to set the limit and must not be negative")
 	}
 	memoryLimitMiB = *memLimit
+	if *tolerance < 0 {
+		return fmt.Errorf("-location-tolerance must not be negative")
+	}
+	locationTolerance = *tolerance
 	if *runs < 0 || *jobs < 1 {
 		return fmt.Errorf("-runs must be 0 or more and -jobs at least 1")
 	}
@@ -239,7 +244,7 @@ func run() error {
 	run0 := runInfo{
 		Tool: toolInfo0, Benchmark: benchRevision(),
 		Runs: *runs, Jobs: *jobs, UnitTimeoutSeconds: unitTimeout.Seconds(), Tier: *tier, Corpora: corpusNames,
-		Scoring: scoringInfo{Scheme: metricsScheme, CWEGroupsSHA256: cweGroupsDigest(cfg.CWEGroups)},
+		Scoring: scoringInfo{Scheme: metricsScheme, LocationToleranceLines: *tolerance, CWEGroupsSHA256: cweGroupsDigest(cfg.CWEGroups)},
 	}
 	res := result{Schema: resultSchema, Date: time.Now().UTC().Format(time.RFC3339), Env: env0, Runs: *runs, Jobs: *jobs, Run: &run0}
 

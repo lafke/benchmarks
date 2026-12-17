@@ -111,3 +111,29 @@ func TestEvaluateCountsAndLeavesUnknownOut(t *testing.T) {
 		t.Fatalf("report %+v", rep)
 	}
 }
+
+func TestLocationToleranceIsOffByDefaultAndRecorded(t *testing.T) {
+	loc := []caseLocation{{File: "app.py", StartLine: 10, EndLine: 12}}
+	near := finding{File: "app.py", Line: 14}
+	if at, _ := locate(loc, near); at {
+		t.Fatal("a finding two lines past the location is at it without a tolerance")
+	}
+	t.Cleanup(func() { locationTolerance = 0 })
+	locationTolerance = 2
+	if at, d := locate(loc, near); !at || d != nil {
+		t.Fatalf("at %v, distance %v: two lines is inside a tolerance of two", at, d)
+	}
+	if at, d := locate(loc, finding{File: "app.py", Line: 15}); at || d == nil || *d != 3 {
+		t.Fatalf("at %v, distance %v: three lines is outside a tolerance of two", at, d)
+	}
+	if at, _ := locate(loc, finding{File: "other.py", Line: 11}); at {
+		t.Fatal("a finding in another file is at the location")
+	}
+	// A tolerance is a scoring condition: results scored with another one do not compare.
+	c := &corpus{Name: "x", Kind: kindLafkeCorpus}
+	a := conditionsOf(c, nil, runInfo{Scoring: scoringInfo{Scheme: metricsScheme}})
+	b := conditionsOf(c, nil, runInfo{Scoring: scoringInfo{Scheme: metricsScheme, LocationToleranceLines: 2}})
+	if d := diffConditions(a, b); len(d) != 1 || d[0] != "scoring" {
+		t.Fatalf("%v", d)
+	}
+}

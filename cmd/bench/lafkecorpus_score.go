@@ -126,6 +126,12 @@ func judge(g cweGroups, cs *exportedCase, r *unitResult) *caseVerdict {
 	return v
 }
 
+// locationTolerance is how many lines outside an expected location a finding may be and still be at
+// it. It is 0, an exact match, unless -location-tolerance says otherwise, and it is recorded in the
+// result as a condition of the scoring. Tools that report the line of the source instead of the
+// sink are only scored fairly with a tolerance, and the tolerance applies to every case alike.
+var locationTolerance int
+
 // locate reports whether the finding is inside one of the expected locations and, when it is not,
 // how many lines it is from the nearest one in the same file (nil if it is in no such file).
 func locate(expected []caseLocation, f finding) (bool, *int) {
@@ -141,7 +147,7 @@ func locate(expected []caseLocation, f finding) (bool, *int) {
 		case f.Line > l.EndLine:
 			d = f.Line - l.EndLine
 		}
-		if d == 0 {
+		if d <= locationTolerance {
 			return true, nil
 		}
 		if nearest == nil || d < *nearest {
