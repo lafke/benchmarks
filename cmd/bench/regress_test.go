@@ -367,3 +367,74 @@ func TestRegressRefusesResultsOfOtherCases(t *testing.T) {
 		t.Fatalf("the table shows numbers for results that cannot be compared:\n%s", out.String())
 	}
 }
+
+func TestCoverageLossIsARegressionOfItsOwn(t *testing.T) {
+	base := many("s", 20, "safe", outcomeTN, "go")
+	head := many("s", 20, "safe", outcomeTN, "go")
+	for i := 0; i < 5; i++ {
+		head[i].Outcome, head[i].Analysis = outcomeUnscored, analysisIncomplete
+	}
+	r := regressCases("lc", base, head)
+	if !near(r.BaseCoverage, 1) || !near(r.HeadCoverage, 0.75) || !near(r.CoverageDropPP, 25) {
+		t.Fatalf("coverage %v → %v (%v pp)", r.BaseCoverage, r.HeadCoverage, r.CoverageDropPP)
+	}
+	// The number of cases that are no longer analyzed may be allowed, and the loss of coverage is
+	// still judged on its own: a threshold on cases cannot let a large loss through.
+	th := defaultThresholds()
+	th.MaxAnalysisLost = 100
+	r.judge(th)
+	if len(r.Violations) != 1 || !strings.Contains(r.Violations[0], "coverage fell by 25.00 pp") {
+		t.Fatalf("violations %v", r.Violations)
+	}
+	th.MaxCoverageDropPP = 30
+	r.judge(th)
+	if len(r.Violations) != 0 {
+		t.Fatalf("a drop within the threshold failed: %v", r.Violations)
+	}
+	// Coverage rising is not a drop, and cases that were never analyzed do not count as lost.
+	r = regressCases("lc", head, base)
+	if r.CoverageDropPP > 0 || len(r.AnalysisLost) != 0 {
+		t.Fatalf("a rise is a drop: %v %d", r.CoverageDropPP, len(r.AnalysisLost))
+	}
+}
+
+func TestCoverageCountsCasesWhateverTheirLabel(t *testing.T) {
+	base := []caseRecord{rec("c-1", "unknown", outcomeUnknown, nil), rec("c-2", "unknown", outcomeUnknown, nil), rec("c-3", "vulnerable", outcomeTP, nil), rec("c-4", "safe", outcomeTN, nil)}
+	head := []caseRecord{rec("c-1", "unknown", outcomeUnknown, nil), rec("c-2", "unknown", outcomeUnknown, nil), rec("c-3", "vulnerable", outcomeTP, nil), rec("c-4", "safe", outcomeTN, nil)}
+	head[0].Analysis, head[1].Analysis = analysisTimeout, analysisError
+	r := regressCases("lc", base, head)
+	if !near(r.CoverageDropPP, 50) || len(r.AnalysisLost) != 2 {
+		t.Fatalf("drop %v, lost %d", r.CoverageDropPP, len(r.AnalysisLost))
+	}
+	r.judge(defaultThresholds())
+	if len(r.Violations) == 0 {
+		t.Fatal("a loss of coverage on unknown cases passed")
+	}
+}
+
+func TestThresholdFileAcceptsTheCoverageLimit(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "t.json")
+	os.WriteFile(p, []byte(`{"max_coverage_drop_pp": 2.5}`), 0o644)
+	th, err := loadThresholds(p)
+	if err != nil || th.MaxCoverageDropPP != 2.5 {
+		t.Fatalf("got %+v, %v", th, err)
+	}
+	os.WriteFile(p, []byte(`{"max_coverage_drop_pp": -1}`), 0o644)
+	if _, err := loadThresholds(p); err == nil {
+		t.Fatal("a negative threshold was accepted")
+	}
+}
+
+func TestTheComparisonShowsTheCoverageOfBothResults(t *testing.T) {
+	base := many("s", 20, "safe", outcomeTN, "go")
+	head := many("s", 20, "safe", outcomeTN, "go")
+	for i := 0; i < 5; i++ {
+		head[i].Outcome, head[i].Analysis = outcomeUnscored, analysisTimeout
+	}
+	r := regressCases("lc", base, head)
+	r.judge(defaultThresholds())
+	md := (&regressReport{Corpora: []*corpusRegress{r}}).markdown()
+	if !strings.Contains(md, "Analysis coverage: 100.00% → 75.00%") || !strings.Contains(md, "analysis coverage fell by 25.00 pp") {
+		t.Fatalf("coverage is not shown:\n%s", md)
+	}
+}

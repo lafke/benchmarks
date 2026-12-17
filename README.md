@@ -421,6 +421,7 @@ are the same and strict for accuracy.
 | --- | --- | --- |
 | `max_new_fn`, `max_new_fp` | 0 | more cases became a false negative or a false positive |
 | `max_analysis_lost` | 0 | more cases are no longer fully analyzed |
+| `max_coverage_drop_pp` | 0 | the share of cases whose analysis completes (unknown ones too) fell by more points; this holds even when `max_analysis_lost` is loosened |
 | `max_recall_drop_pp`, `max_fpr_rise_pp` | 0 | the overall recall fell, or the false-positive rate rose, by more percentage points |
 | `slice_min_cases`, `slice_max_recall_drop_pp`, `slice_max_fpr_rise_pp` | 10, 0, 0 | the same, for a slice with at least `slice_min_cases` cases |
 | `max_time_increase_pct`, `max_memory_increase_pct` | 25 | the median grew by more, and by more than the spread of the runs |

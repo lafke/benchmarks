@@ -117,6 +117,7 @@ type thresholds struct {
 	MaxNewFN             int     `json:"max_new_fn"`
 	MaxNewFP             int     `json:"max_new_fp"`
 	MaxAnalysisLost      int     `json:"max_analysis_lost"`
+	MaxCoverageDropPP    float64 `json:"max_coverage_drop_pp"`
 	MaxRecallDropPP      float64 `json:"max_recall_drop_pp"`
 	MaxFPRRisePP         float64 `json:"max_fpr_rise_pp"`
 	SliceMinCases        int     `json:"slice_min_cases"`
@@ -144,7 +145,7 @@ func loadThresholds(path string) (thresholds, error) {
 		return th, fmt.Errorf("%s: %w", path, err)
 	}
 	for name, v := range map[string]float64{
-		"max_new_fn": float64(th.MaxNewFN), "max_new_fp": float64(th.MaxNewFP), "max_analysis_lost": float64(th.MaxAnalysisLost),
+		"max_new_fn": float64(th.MaxNewFN), "max_new_fp": float64(th.MaxNewFP), "max_analysis_lost": float64(th.MaxAnalysisLost), "max_coverage_drop_pp": th.MaxCoverageDropPP,
 		"max_recall_drop_pp": th.MaxRecallDropPP, "max_fpr_rise_pp": th.MaxFPRRisePP, "slice_min_cases": float64(th.SliceMinCases),
 		"slice_max_recall_drop_pp": th.SliceMaxRecallDropPP, "slice_max_fpr_rise_pp": th.SliceMaxFPRRisePP,
 		"max_time_increase_pct": th.MaxTimeIncreasePct, "max_memory_increase_pct": th.MaxMemoryIncreasePct,
@@ -206,6 +207,9 @@ type corpusRegress struct {
 	BaseFPR, HeadFPR       float64 `json:"-"`
 	RecallDropPP           float64 `json:"recall_drop_pp"`
 	FPRRisePP              float64 `json:"fpr_rise_pp"`
+	// Coverage is the share of the compared cases, whatever their label, whose analysis completed.
+	BaseCoverage, HeadCoverage float64 `json:"-"`
+	CoverageDropPP             float64 `json:"coverage_drop_pp"`
 
 	slices           map[string]map[string]*sliceDelta
 	SliceRegressions []sliceRegression `json:"slice_regressions,omitempty"`
@@ -242,6 +246,7 @@ func regressCases(name string, base, head []caseRecord) *corpusRegress {
 		hm[c.Case] = c
 	}
 	var bTP, bFN, hTP, hFN, bFP, bTN, hFP, hTN int
+	var bDone, hDone int
 	for _, h := range head {
 		b, ok := bm[h.Case]
 		if !ok {
@@ -249,6 +254,7 @@ func regressCases(name string, base, head []caseRecord) *corpusRegress {
 			continue
 		}
 		r.Compared++
+		bDone, hDone = bDone+b2i(b.Analysis == analysisOK), hDone+b2i(h.Analysis == analysisOK)
 		change := caseChange{Case: h.Case, Base: b.Outcome, Head: h.Outcome, Slices: h.Slices}
 		if b.Status != h.Status {
 			r.LabelChanged = append(r.LabelChanged, caseChange{Case: h.Case, Base: b.Status, Head: h.Status, Slices: h.Slices})
@@ -320,6 +326,10 @@ func regressCases(name string, base, head []caseRecord) *corpusRegress {
 	r.BaseFPR, r.HeadFPR = share(bFP, bTN), share(hFP, hTN)
 	r.RecallDropPP = round2(100 * (r.BaseRecall - r.HeadRecall))
 	r.FPRRisePP = round2(100 * (r.HeadFPR - r.BaseFPR))
+	if r.Compared > 0 {
+		r.BaseCoverage, r.HeadCoverage = float64(bDone)/float64(r.Compared), float64(hDone)/float64(r.Compared)
+	}
+	r.CoverageDropPP = round2(100 * (r.BaseCoverage - r.HeadCoverage))
 	return r
 }
 
@@ -402,6 +412,9 @@ func (r *corpusRegress) judge(th thresholds) {
 	}
 	if len(r.AnalysisLost) > th.MaxAnalysisLost {
 		violate("%d cases are no longer fully analyzed (allowed %d)", len(r.AnalysisLost), th.MaxAnalysisLost)
+	}
+	if r.CoverageDropPP > th.MaxCoverageDropPP {
+		violate("analysis coverage fell by %.2f pp (allowed %.2f)", r.CoverageDropPP, th.MaxCoverageDropPP)
 	}
 	if r.RecallDropPP > th.MaxRecallDropPP {
 		violate("recall fell by %.2f pp (allowed %.2f)", r.RecallDropPP, th.MaxRecallDropPP)
@@ -529,6 +542,7 @@ func (r *regressReport) markdown() string {
 		if len(c.NotComparable) > 0 {
 			continue
 		}
+		fmt.Fprintf(&s, "\nAnalysis coverage: %s → %s of %d cases.\n", pct(c.BaseCoverage), pct(c.HeadCoverage), c.Compared)
 		if len(c.Violations) > 0 {
 			fmt.Fprintf(&s, "\nCrossed a threshold:\n\n")
 			for _, v := range c.Violations {
