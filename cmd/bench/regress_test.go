@@ -539,3 +539,18 @@ func TestAResultFromAModifiedBenchmarkTreeIsSaidSo(t *testing.T) {
 		t.Fatalf("a result that cannot be repeated is not marked:\n%s", out.String())
 	}
 }
+
+// A safe case that was a false positive and is now not analyzed at all has not been fixed: nothing
+// was learned about it. It is a lost analysis, never an improvement.
+func TestAFalsePositiveThatIsNoLongerAnalyzedIsNotFixed(t *testing.T) {
+	base := []caseRecord{rec("c-1", "safe", outcomeFP, nil), rec("c-2", "safe", outcomeFP, nil)}
+	head := []caseRecord{rec("c-1", "safe", outcomeUnscored, nil), rec("c-2", "safe", outcomeTN, nil)}
+	head[0].Analysis = analysisTimeout
+	r := regressCases("lc", base, head)
+	if len(r.FixedFP) != 1 || r.FixedFP[0].Case != "c-2" {
+		t.Fatalf("fixed false positives %+v", r.FixedFP)
+	}
+	if len(r.AnalysisLost) != 1 || r.AnalysisLost[0].Case != "c-1" {
+		t.Fatalf("analyses lost %+v", r.AnalysisLost)
+	}
+}

@@ -270,7 +270,7 @@ func regressCases(name string, base, head []caseRecord) *corpusRegress {
 		switch {
 		case b.Outcome != outcomeFP && h.Outcome == outcomeFP:
 			r.NewFP, moved = append(r.NewFP, change), true
-		case b.Outcome == outcomeFP && h.Outcome != outcomeFP && h.Status == "safe":
+		case b.Outcome == outcomeFP && h.Outcome == outcomeTN:
 			r.FixedFP, moved = append(r.FixedFP, change), true
 		}
 		if b.Analysis != h.Analysis {
