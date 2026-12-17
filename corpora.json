@@ -1138,6 +1138,30 @@
         "cases": 46,
         "corpus_version": "0.1.0"
       }
+    },
+    {
+      "name": "lafke-corpus-comprehensive",
+      "kind": "lafke-corpus",
+      "repo": "https://github.com/lafke/corpus.git",
+      "rev": "8859d84c90852038b5662fdb73e4d6cff1ff21ab",
+      "command": [
+        "sast"
+      ],
+      "tier": "full",
+      "pin": {
+        "suite": "comprehensive",
+        "seed": 0,
+        "config_hash": "e24b2766a03ad49bba85c12133a3904cfa2559d8db7bf6ea72c73d5dfbfcec53",
+        "files_digest": "9de822587f1b1b4587eaf3f86995f42f1fc1beadfa3d961986434b4d21404dc9",
+        "cases": 22711,
+        "corpus_version": "0.1.0",
+        "language": "python",
+        "generator": "scenario",
+        "generator_version": "0.1.0",
+        "schema_version": 1,
+        "template_version": 1,
+        "metadata_digest": "fe1a4a8b8ff86501b3ca61547209900233329ab9c763e525a5ad3e5f1d46293b"
+      }
     }
   ]
 }

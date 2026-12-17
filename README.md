@@ -256,7 +256,7 @@ claims parity with one; that needs another tool run on the same export with the 
 `corpora.json` has three tiers. An entry without a `tier`, or with `default`, is in the default tier:
 the corpora that ran before tiers existed, which is what the scheduled workflow runs and what `-list`
 prints. `extended` adds the Lafke corpus suites by purpose and by language and the IaC fixtures; `full`
-is for suites too large to run casually. `-tier extended`, `-tier full` or `-tier all` select a tier,
+is for suites too large to run casually (`lafke-corpus-comprehensive`, tens of thousands of cases). `-tier extended`, `-tier full` or `-tier all` select a tier,
 and `-only name` runs an entry whatever its tier. Nothing in the extended or the full tier runs unless
 you ask for it.
 
@@ -270,8 +270,9 @@ you ask for it.
 | `evaluation` | a larger set, grouped by scenario family |
 | one per language | `csharp`, `java`, `kotlin`, `ruby`, `tsx` (scenario generator), `go`, `javascript`, `php`, `typescript` (classic generator) |
 
-The suites are chosen for what they test, not as every combination of language, weakness and
-framework. The pin of each entry says which suite, language and generator it was generated with.
+The suites by purpose are generated for Python, the default language of the corpus tool; the suites
+by language cover the others. They are chosen for what they test, not as every combination of language,
+weakness and framework. The pin of each entry says which suite, language and generator it was generated with.
 `lafke-corpus-iac` has the kind `lafke-corpus-iac`: the catalog of infrastructure-as-code fixtures,
 exported with `corpus iac export`. Its manifest records no seed and no generation configuration, so its
 pin has none; the digest of the files and the corpus version are checked as for the other suites.
@@ -497,7 +498,7 @@ The other workflows run only when started, except CI:
 | [Cross-tool comparison](.github/workflows/cross-tool.yml) | on demand | runs Lafke and Semgrep (and CodeQL when a bundle tag is given) on the same entries and writes the side-by-side report; a tool that was not run is named as unverified |
 | [Compare engines](.github/workflows/compare.yml) | on demand | unchanged: the two engines on the default tier, compared |
 
-The large suites (`evaluation`, `comprehensive`, `stress`) are never part of a scheduled run.
+The large suites (`evaluation`, `comprehensive`) are never part of a scheduled run.
 
 ## Adding a corpus
 
