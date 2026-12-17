@@ -134,7 +134,7 @@ func run() error {
 	}
 	for flagName, set := range map[string]map[string]string{"-corpus-export": exports, "-corpus-metadata": metadata} {
 		for name := range set {
-			if !slices.ContainsFunc(cfg.Corpora, func(c corpus) bool { return c.Name == name && c.Kind == kindLafkeCorpus }) {
+			if !slices.ContainsFunc(cfg.Corpora, func(c corpus) bool { return c.Name == name && strings.HasPrefix(c.Kind, kindLafkeCorpus) }) {
 				return fmt.Errorf("%s: %q is not a %s corpus in %s", flagName, name, kindLafkeCorpus, *corporaFile)
 			}
 		}

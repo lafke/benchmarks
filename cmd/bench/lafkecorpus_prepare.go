@@ -18,6 +18,9 @@ type corpusUnit struct {
 
 // pinOf is the pin that fits an export, for a maintainer to put in corpora.json.
 func pinOf(x *treeExport, suite string) *corpusPin {
+	if x.IaC {
+		return &corpusPin{Suite: "iac", FilesDigest: x.FilesDigest, Cases: len(x.Cases), CorpusVersion: x.Manifest.CorpusVersion}
+	}
 	seed := *x.Manifest.Seed
 	m := &x.Manifest
 	return &corpusPin{

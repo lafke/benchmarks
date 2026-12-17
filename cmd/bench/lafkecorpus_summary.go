@@ -40,8 +40,12 @@ func lafkeCorpusMarkdown(corpora []corpusResult) string {
 		}
 		fmt.Fprintf(&b, "\n#### %s\n\n", c.Name)
 		if x := r.Export; x != nil {
-			fmt.Fprintf(&b, "%d cases from Lafke corpus %s (seed %d, configuration `%s`, content `%s`), %s. Every case is analyzed on its own, without its label.\n\n",
-				x.Cases, x.CorpusVersion, x.Seed, shortDigest(x.ConfigHash), shortDigest(x.FilesDigest), sourceText(r.Source))
+			seed := "none (a fixed catalog)"
+			if x.Seed != nil {
+				seed = fmt.Sprint(*x.Seed)
+			}
+			fmt.Fprintf(&b, "%d cases from Lafke corpus %s (seed %s, configuration `%s`, content `%s`), %s. Every case is analyzed on its own, without its label.\n\n",
+				x.Cases, x.CorpusVersion, seed, shortDigest(x.ConfigHash), shortDigest(x.FilesDigest), sourceText(r.Source))
 		}
 		fmt.Fprintf(&b, "By split:\n\n%s\nBy framework:\n\n%s\nBy how the case was made:\n\n%s\n", sliceTable("Split", r.BySplit), sliceTable("Framework", r.ByFramework), sliceTable("Generation", r.ByGeneration))
 

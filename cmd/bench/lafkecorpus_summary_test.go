@@ -13,7 +13,7 @@ func sampleCorpusResult(digest string, pairs, consistent int) corpusResult {
 	}
 	rep := &corpusReport{
 		Source:            sourceGenerated,
-		Export:            &exportInfo{CorpusVersion: "0.1.0", ConfigHash: strings.Repeat("a", 64), Seed: 0, FilesDigest: digest, Cases: 10},
+		Export:            &exportInfo{CorpusVersion: "0.1.0", ConfigHash: strings.Repeat("a", 64), Seed: new(int64), FilesDigest: digest, Cases: 10},
 		Analysis:          analysisStats{Complete: 8, Incomplete: 1, TimedOut: 1},
 		Unknown:           unknownStats{Cases: 2, Flagged: 1},
 		SafeUnscored:      2,

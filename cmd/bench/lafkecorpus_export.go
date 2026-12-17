@@ -34,6 +34,7 @@ const (
 
 var (
 	caseIDRe    = regexp.MustCompile(`^c-[0-9a-f]{20}$`)
+	iacIDRe     = regexp.MustCompile(`^iac-[0-9a-f]{16}$`)
 	corpusCWERe = regexp.MustCompile(`^CWE-[0-9]+$`)
 	sha256Re    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	statuses    = []string{"vulnerable", "safe", "unknown"}
@@ -68,6 +69,11 @@ type exportManifest struct {
 		ByStatus map[string]int `json:"by_status"`
 	} `json:"counts"`
 	Files []exportFile `json:"files"`
+
+	// An infrastructure export (kind iac-export) has no seed or configuration: its catalog is
+	// fixed by the corpus version, and it states the digest of its own files.
+	IaCVersion  int    `json:"iac_version"`
+	FilesDigest string `json:"files_digest"`
 }
 
 type exportFile struct {
@@ -130,12 +136,16 @@ type treeExport struct {
 	FilesDigest string // see filesDigest
 	Cases       []*exportedCase
 	byID        map[string]*exportedCase
+	// IaC is true for the infrastructure fixtures (`corpus iac export`): cases are configuration
+	// files, with no language or framework, and an id of the form iac-<hex>.
+	IaC bool
 	// Metadata is the evaluation metadata, when it was given with the export.
 	Metadata *metadataExport
 }
 
 type indexRecord struct {
 	ID          string       `json:"id"`
+	Format      string       `json:"format"` // an infrastructure case
 	Language    string       `json:"language"`
 	Framework   string       `json:"framework"`
 	Entrypoints []entrypoint `json:"entrypoints"`
@@ -143,16 +153,19 @@ type indexRecord struct {
 }
 
 type expectationRecord struct {
-	ID        string         `json:"id"`
-	CWE       string         `json:"cwe"`
-	Category  string         `json:"category"`
-	Status    string         `json:"status"`
-	Expected  []string       `json:"expected_locations"`
-	Locations []caseLocation `json:"locations"`
-	LabelBase string         `json:"label_basis"`
-	PairID    *string        `json:"pair_id"`
-	ParentID  *string        `json:"parent_id"`
-	Split     string         `json:"split"`
+	ID          string         `json:"id"`
+	Rule        string         `json:"rule"`   // an infrastructure case
+	Format      string         `json:"format"` // an infrastructure case
+	ContentHash string         `json:"content_hash"`
+	CWE         string         `json:"cwe"`
+	Category    string         `json:"category"`
+	Status      string         `json:"status"`
+	Expected    []string       `json:"expected_locations"`
+	Locations   []caseLocation `json:"locations"`
+	LabelBase   string         `json:"label_basis"`
+	PairID      *string        `json:"pair_id"`
+	ParentID    *string        `json:"parent_id"`
+	Split       string         `json:"split"`
 }
 
 // filesDigest identifies the content of an export: the sha256 over one line per file of the
@@ -209,6 +222,9 @@ func loadExport(dir string) (*treeExport, error) {
 		return nil, fmt.Errorf("manifest.json: %w", err)
 	}
 	m := &x.Manifest
+	if m.Kind == "iac-export" {
+		return x.loadIaC()
+	}
 	switch {
 	case m.ManifestVersion != manifestVersion:
 		return nil, fmt.Errorf("manifest.json: manifest_version %d is not supported (want %d)", m.ManifestVersion, manifestVersion)
@@ -239,7 +255,7 @@ func loadExport(dir string) (*treeExport, error) {
 func (x *treeExport) verifyFiles() error {
 	listed := map[string]bool{}
 	for _, f := range x.Manifest.Files {
-		if !validExportPath(f.Path) {
+		if !x.validExportPath(f.Path) {
 			return fmt.Errorf("manifest.json: invalid path %q", f.Path)
 		}
 		if listed[f.Path] {
@@ -289,7 +305,11 @@ func (x *treeExport) verifyFiles() error {
 }
 
 // validExportPath accepts index.jsonl, expectations.jsonl, and cases/<id>/<relative path>.
-func validExportPath(p string) bool {
+func (x *treeExport) validExportPath(p string) bool {
+	idRe := caseIDRe
+	if x.IaC {
+		idRe = iacIDRe
+	}
 	if !fs.ValidPath(p) || strings.Contains(p, `\`) {
 		return false
 	}
@@ -297,7 +317,7 @@ func validExportPath(p string) bool {
 		return true
 	}
 	parts := strings.SplitN(p, "/", 3)
-	return len(parts) == 3 && parts[0] == "cases" && caseIDRe.MatchString(parts[1])
+	return len(parts) == 3 && parts[0] == "cases" && idRe.MatchString(parts[1])
 }
 
 func (x *treeExport) file(name string) *exportFile {
@@ -346,7 +366,11 @@ func (x *treeExport) readCases() error {
 	}
 	for i, ix := range index {
 		e := expect[i]
-		if !caseIDRe.MatchString(ix.ID) {
+		idRe := caseIDRe
+		if x.IaC {
+			idRe = iacIDRe
+		}
+		if !idRe.MatchString(ix.ID) {
 			return fmt.Errorf("index.jsonl: invalid id %q", ix.ID)
 		}
 		if ix.ID != e.ID {
@@ -359,6 +383,14 @@ func (x *treeExport) readCases() error {
 			ID: ix.ID, Framework: ix.Framework, Language: ix.Language, Entrypoints: ix.Entrypoints,
 			Files: slices.Clone(ix.Files), CWE: e.CWE, Category: e.Category, Status: e.Status,
 			LabelBase: e.LabelBase, Split: e.Split,
+		}
+		if x.IaC {
+			// A configuration case has no language of its own: its format is what a tool needs to
+			// know, and its rule is its category.
+			c.Language, c.Framework, c.Category = "iac", ix.Format, e.Rule
+			if ix.Format == "" || e.Rule == "" || e.Format != ix.Format {
+				return fmt.Errorf("case %s: format %q (index) and %q (expectations), rule %q", c.ID, ix.Format, e.Format, e.Rule)
+			}
 		}
 		if e.PairID != nil {
 			c.PairID = *e.PairID
@@ -410,7 +442,7 @@ func (c *exportedCase) check(e expectationRecord) error {
 	if c.ParentID == c.ID {
 		return fmt.Errorf("case %s is its own parent", c.ID)
 	}
-	if len(e.Expected) == 0 {
+	if len(e.Expected) == 0 && !(c.Language == "iac" && c.Status == "unknown") {
 		return fmt.Errorf("case %s: no expected location", c.ID)
 	}
 	for _, id := range e.Expected {
@@ -463,8 +495,8 @@ type corpusPin struct {
 	// Suite is the suite the corpus tool is asked to generate. It is only used to generate: an
 	// export given on the command line is identified by ConfigHash.
 	Suite         string `json:"suite"`
-	Seed          *int64 `json:"seed"`
-	ConfigHash    string `json:"config_hash"`
+	Seed          *int64 `json:"seed,omitempty"`
+	ConfigHash    string `json:"config_hash,omitempty"`
 	FilesDigest   string `json:"files_digest"`
 	Cases         int    `json:"cases"`
 	CorpusVersion string `json:"corpus_version"`
@@ -490,7 +522,24 @@ var corpusLanguages = []string{"python", "typescript", "javascript", "go", "php"
 // corpusGenerators are the values of `corpus generate --generator`.
 var corpusGenerators = []string{"classic", "scenario"}
 
-func (p *corpusPin) validate() error {
+func (p *corpusPin) validate() error { return p.validateFor(kindLafkeCorpus) }
+
+// validateFor checks a pin for an entry of the given kind. The pin of an infrastructure corpus
+// has no seed and no configuration: its content is fixed by the corpus revision, and by the digest.
+func (p *corpusPin) validateFor(kind string) error {
+	if kind == kindLafkeCorpusIaC && p != nil {
+		switch {
+		case p.Suite != "iac" || p.Seed != nil || p.ConfigHash != "" || p.Language != "" || p.Generator != "":
+			return fmt.Errorf("an infrastructure pin has the suite iac and no seed, configuration, language or generator")
+		case !sha256Re.MatchString(p.FilesDigest):
+			return fmt.Errorf("pin.files_digest must be a sha256")
+		case p.Cases < 1:
+			return fmt.Errorf("pin.cases must be positive")
+		case p.CorpusVersion == "":
+			return fmt.Errorf("pin.corpus_version is missing")
+		}
+		return nil
+	}
 	switch {
 	case p == nil:
 		return fmt.Errorf("pin is missing")
@@ -520,11 +569,16 @@ func (p *corpusPin) validate() error {
 func (x *treeExport) checkPin(p *corpusPin) error {
 	m := &x.Manifest
 	var diffs []string
-	if *m.Seed != *p.Seed {
-		diffs = append(diffs, fmt.Sprintf("seed is %d, pinned %d", *m.Seed, *p.Seed))
+	if x.IaC != (p.Suite == "iac") {
+		return fmt.Errorf("the export is not the pinned one: it is an infrastructure export: %v, the pin's suite is %q", x.IaC, p.Suite)
 	}
-	if m.ConfigHash != p.ConfigHash {
-		diffs = append(diffs, fmt.Sprintf("config_hash is %s, pinned %s", m.ConfigHash, p.ConfigHash))
+	if !x.IaC {
+		if *m.Seed != *p.Seed {
+			diffs = append(diffs, fmt.Sprintf("seed is %d, pinned %d", *m.Seed, *p.Seed))
+		}
+		if m.ConfigHash != p.ConfigHash {
+			diffs = append(diffs, fmt.Sprintf("config_hash is %s, pinned %s", m.ConfigHash, p.ConfigHash))
+		}
 	}
 	if x.FilesDigest != p.FilesDigest {
 		diffs = append(diffs, fmt.Sprintf("files_digest is %s, pinned %s", x.FilesDigest, p.FilesDigest))
@@ -569,12 +623,100 @@ func (m *exportManifest) configString(key, other string) string {
 // corpus tool, or by a tree with uncommitted changes. A local export is not held to this: its
 // content is checked by the pin, and its revision is only reported.
 func (x *treeExport) checkGenerated(rev string) error {
+	if x.IaC {
+		return nil // an infrastructure export does not record the revision; its digest is pinned
+	}
 	g, dirty := x.Manifest.SourceRevision.Git, x.Manifest.SourceRevision.Dirty
 	switch {
 	case g == nil || *g != rev:
 		return fmt.Errorf("the export was written by revision %s, not the pinned %s", valueOr(g, "unknown"), rev)
 	case dirty == nil || *dirty:
 		return fmt.Errorf("the export was written from a tree with uncommitted changes")
+	}
+	return nil
+}
+
+const (
+	kindLafkeCorpusIaC = "lafke-corpus-iac"
+	iacVersion         = 1
+)
+
+// iacContentHash is the content_hash of an infrastructure case: the sha256 of the canonical JSON
+// of its rule and the sha256 of each of its files, in the order of index.jsonl.
+func iacContentHash(rule string, fileSums []string) string {
+	var b strings.Builder
+	b.WriteByte('[')
+	pyJSONString(&b, rule)
+	b.WriteString(",[")
+	for i, s := range fileSums {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		pyJSONString(&b, s)
+	}
+	b.WriteString("]]")
+	return sum([]byte(b.String()))
+}
+
+// loadIaC reads an infrastructure export: `corpus iac export`. It has the shape of a source
+// export, so the files, the cases and their locations are read and checked by the same code; only
+// its manifest and its ids differ.
+func (x *treeExport) loadIaC() (*treeExport, error) {
+	x.IaC = true
+	m := &x.Manifest
+	switch {
+	case m.Format != "tree":
+		return nil, fmt.Errorf("manifest.json: format %q: a tree export is needed (corpus iac export)", m.Format)
+	case m.SchemaVersion != schemaVersion:
+		return nil, fmt.Errorf("manifest.json: schema_version %d is not supported (want %d)", m.SchemaVersion, schemaVersion)
+	case m.IaCVersion != iacVersion:
+		return nil, fmt.Errorf("manifest.json: iac_version %d is not supported (want %d)", m.IaCVersion, iacVersion)
+	case m.Counts.Cases == nil:
+		return nil, fmt.Errorf("manifest.json: counts.cases is missing")
+	}
+	if err := x.verifyFiles(); err != nil {
+		return nil, err
+	}
+	x.FilesDigest = filesDigest(m.Files)
+	if m.FilesDigest != x.FilesDigest {
+		return nil, fmt.Errorf("manifest.json: files_digest is %s, the files hash to %s", m.FilesDigest, x.FilesDigest)
+	}
+	if err := x.readCases(); err != nil {
+		return nil, err
+	}
+	return x, x.checkIaCContent()
+}
+
+// checkIaCContent recomputes the content hash of every case from its files.
+func (x *treeExport) checkIaCContent() error {
+	expData, err := os.ReadFile(filepath.Join(x.Dir, "expectations.jsonl"))
+	if err != nil {
+		return err
+	}
+	records, err := decodeLines[expectationRecord](expData, "expectations.jsonl")
+	if err != nil {
+		return err
+	}
+	sums := map[string]string{}
+	for _, f := range x.Manifest.Files {
+		sums[f.Path] = f.SHA256
+	}
+	idxData, err := os.ReadFile(filepath.Join(x.Dir, "index.jsonl"))
+	if err != nil {
+		return err
+	}
+	index, err := decodeLines[indexRecord](idxData, "index.jsonl")
+	if err != nil {
+		return err
+	}
+	for i, r := range records {
+		var fileSums []string
+		for _, name := range index[i].Files { // the order the corpus tool hashed them in
+			fileSums = append(fileSums, sums["cases/"+r.ID+"/"+name])
+		}
+		if got := iacContentHash(r.Rule, fileSums); got != r.ContentHash {
+			return fmt.Errorf("case %s: content_hash is %s, the files hash to %s", r.ID, r.ContentHash, got)
+		}
 	}
 	return nil
 }

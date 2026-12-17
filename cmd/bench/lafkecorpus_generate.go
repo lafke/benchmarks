@@ -17,7 +17,7 @@ func (lafkeCorpusSuite) check(c *corpus) error {
 	if c.Repo == "" {
 		return fmt.Errorf("repo is missing: it names where the corpus tool is fetched at rev")
 	}
-	return c.Pin.validate()
+	return c.Pin.validateFor(c.Kind)
 }
 
 // prepare verifies the export, either the one given with -corpus-export or the one generated
@@ -68,6 +68,9 @@ func valueOr(s *string, other string) string {
 // check it, and export it as a tree. No holdout key is given: the corpus is public, and
 // the export is refused if it holds a holdout case.
 func corpusToolCommands(src, gen, export, metadata string, p *corpusPin) [][]string {
+	if p.Suite == "iac" { // the infrastructure fixtures are a fixed catalog: nothing to generate or seed
+		return [][]string{{"run", "--locked", "--project", src, "corpus", "iac", "export", "--out", export}}
+	}
 	base := []string{"run", "--locked", "--project", src, "corpus"}
 	cmd := func(args ...string) []string { return append(append([]string{}, base...), args...) }
 	generate := cmd("generate", "--suite", p.Suite, "--seed", strconv.FormatInt(*p.Seed, 10), "--out", gen)
@@ -92,8 +95,9 @@ func corpusToolCommands(src, gen, export, metadata string, p *corpusPin) [][]str
 func (e *env) generateExport(c *corpus) (string, string, error) {
 	base := filepath.Join(e.cache, c.Name)
 	export, metadata := filepath.Join(base, "export"), filepath.Join(base, "metadata")
+	iac := c.Kind == kindLafkeCorpusIaC
 	if x, err := loadExport(export); err == nil && x.checkPin(c.Pin) == nil && x.checkGenerated(c.Rev) == nil &&
-		x.attachMetadata(metadata, c.Pin) == nil {
+		(iac || x.attachMetadata(metadata, c.Pin) == nil) {
 		return export, metadata, nil
 	}
 	uv, err := exec.LookPath("uv")
@@ -113,7 +117,7 @@ func (e *env) generateExport(c *corpus) (string, string, error) {
 		cmd := exec.Command(uv, args...)
 		cmd.Env = append(os.Environ(), "UV_NO_PROGRESS=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return "", "", fmt.Errorf("corpus %s: %w: %s", args[4], err, tail(string(out), 2000))
+			return "", "", fmt.Errorf("corpus %s: %w: %s", strings.Join(args[5:7], " "), err, tail(string(out), 2000))
 		}
 	}
 	// The export must be what the pinned revision wrote, not what an earlier checkout left.
@@ -123,6 +127,9 @@ func (e *env) generateExport(c *corpus) (string, string, error) {
 	}
 	if err := x.checkGenerated(c.Rev); err != nil {
 		return "", "", err
+	}
+	if iac { // fixed catalog: no metadata export, and the pin names the digest of the files
+		return export, "", nil
 	}
 	if err := x.attachMetadata(metadata, c.Pin); err != nil {
 		return "", "", err

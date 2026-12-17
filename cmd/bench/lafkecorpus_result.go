@@ -18,7 +18,7 @@ type exportInfo struct {
 	SourceDirty      *bool          `json:"source_dirty"`
 	Config           map[string]any `json:"config"`
 	ConfigHash       string         `json:"config_hash"`
-	Seed             int64          `json:"seed"`
+	Seed             *int64         `json:"seed,omitempty"`
 	FilesDigest      string         `json:"files_digest"`
 	ManifestSHA256   string         `json:"manifest_sha256"`
 	Cases            int            `json:"cases"`
@@ -40,7 +40,7 @@ func (x *treeExport) info() *exportInfo {
 	out := &exportInfo{
 		CorpusVersion: m.CorpusVersion, SchemaVersion: m.SchemaVersion, GeneratorVersion: m.GeneratorVersion,
 		TemplateVersion: m.TemplateVersion, SourceGit: m.SourceRevision.Git, SourceDirty: m.SourceRevision.Dirty,
-		Config: config, ConfigHash: m.ConfigHash, Seed: *m.Seed, FilesDigest: x.FilesDigest, ManifestSHA256: x.ManifestSHA,
+		Config: config, ConfigHash: m.ConfigHash, Seed: m.Seed, FilesDigest: x.FilesDigest, ManifestSHA256: x.ManifestSHA,
 		Cases: len(x.Cases), ByStatus: m.Counts.ByStatus, Splits: m.Splits,
 	}
 	if x.Metadata != nil {

@@ -116,7 +116,8 @@ var suites = map[string]suite{
 	"vulnbench": vulnbenchSuite{},
 	"kics":      kicsSuite{},
 
-	kindLafkeCorpus: lafkeCorpusSuite{},
+	kindLafkeCorpus:    lafkeCorpusSuite{},
+	kindLafkeCorpusIaC: lafkeCorpusSuite{},
 }
 
 // env is what the suites share.
