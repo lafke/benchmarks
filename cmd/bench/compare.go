@@ -156,8 +156,8 @@ func compareMarkdown(a, b stored) string {
 		label string
 		r     stored
 	}{{"base", a}, {"head", b}} {
-		fmt.Fprintf(&s, "- %s: %s, %s, lafke `%s`, engine `%s`, %d runs, %s/%s with %d CPUs\n",
-			x.label, x.r.Label, x.r.Date, x.r.Env.Lafke, engineName(x.r.Env.Engine), x.r.Runs, x.r.Env.OS, x.r.Env.Arch, x.r.Env.CPUs)
+		fmt.Fprintf(&s, "- %s: %s, %s, %s, %d runs, %s/%s with %d CPUs\n",
+			x.label, x.r.Label, x.r.Date, toolLine(x.r.result), x.r.Runs, x.r.Env.OS, x.r.Env.Arch, x.r.Env.CPUs)
 	}
 	index := func(r stored) map[string]corpusResult {
 		m := map[string]corpusResult{}

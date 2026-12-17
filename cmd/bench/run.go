@@ -54,27 +54,9 @@ func lafkeArgs(c *corpus, dir string) []string {
 	return append(append([]string{}, c.Command...), dir, "--format", "json", "--fail-on", "critical")
 }
 
-// analyze runs lafke on one unit and reads its findings. A timeout is always the unit's result:
-// it has no findings. Any other failure is an error, unless tolerant is set, when it is recorded
-// as the unit's result too.
+// analyze runs lafke on one unit and reads its findings; see analyzeWith.
 func analyze(lafke string, c *corpus, u unit, timeout time.Duration, tolerant bool) (*unitResult, error) {
-	_, _, report, err := measure(lafke, lafkeArgs(c, u.Dir), true, true, timeout)
-	if errors.Is(err, errTimeout) {
-		logf("%s/%s: timed out after %s, scored without findings", c.Name, u.Name, timeout)
-		return &unitResult{timedOut: true}, nil
-	}
-	if err == nil {
-		var fs []finding
-		var incomplete int
-		if fs, incomplete, err = parseFindings(report, u.Prefix); err == nil {
-			return &unitResult{findings: fs, incomplete: incomplete}, nil
-		}
-	}
-	if tolerant {
-		logf("%s/%s: not analyzed: %s", c.Name, u.Name, failureText(err))
-		return &unitResult{failed: failureText(err)}, nil
-	}
-	return nil, fmt.Errorf("%s/%s: %w", c.Name, u.Name, err)
+	return analyzeUnit(&lafkeAdapter{exe: lafke, command: c.Command}, c, u, timeout, tolerant)
 }
 
 // failureText is why lafke failed, without the paths of this machine.
@@ -82,6 +64,13 @@ func failureText(err error) string {
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		return fmt.Sprintf("lafke exited with status %d", ee.ExitCode())
+	}
+	var xe exitError
+	if errors.As(err, &xe) {
+		return fmt.Sprintf("the tool exited with status %d", xe.code)
+	}
+	if errors.Is(err, errUnreadable) {
+		return errUnreadable.Error()
 	}
 	return err.Error()
 }

@@ -78,6 +78,8 @@ func logf(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
 
 func run() error {
 	lafke := flag.String("lafke", "lafke", "lafke executable")
+	toolName := flag.String("tool", "lafke", "the tool to evaluate: lafke, semgrep or codeql; the others only read the lafke-corpus entries")
+	toolsFile := flag.String("tools", "", "a JSON file with the executable, version and rules of each tool (see the README)")
 	runs := flag.Int("runs", 5, "measured runs per corpus; 0 skips timing and only scores accuracy")
 	jobs := flag.Int("jobs", max(2, runtime.NumCPU()/2), "parallel git operations and lafke runs for accuracy")
 	corporaFile := flag.String("corpora", "corpora.json", "corpora definition")
@@ -189,23 +191,43 @@ func run() error {
 		return err
 	}
 
-	version, err := output(*lafke, "version")
-	if err != nil {
-		return err
+	var tools toolsConfig
+	if *toolsFile != "" {
+		if tools, err = loadTools(*toolsFile); err != nil {
+			return err
+		}
 	}
-	engine, err := output(*lafke, "engine", "status")
-	if err != nil {
-		return err
+	if *toolName != "lafke" {
+		for _, c := range selected {
+			if !strings.HasPrefix(c.Kind, kindLafkeCorpus) {
+				return fmt.Errorf("-tool %s: %s is a %s corpus, and other tools only read the %s corpora", *toolName, c.Name, c.Kind, kindLafkeCorpus)
+			}
+		}
 	}
 	e := &env{cache: absCache, groups: newCWEGroups(cfg.CWEGroups), sem: make(chan struct{}, *jobs), exports: exports, metadata: metadata}
 	env0 := describeEnvironment()
-	env0.Lafke, env0.Engine = version, engine
+	var toolInfo0 toolInfo
+	var adapter toolAdapter // for the tools other than lafke
+	if *toolName == "lafke" {
+		version, err := output(*lafke, "version")
+		if err != nil {
+			return err
+		}
+		engine, err := output(*lafke, "engine", "status")
+		if err != nil {
+			return err
+		}
+		env0.Lafke, env0.Engine = version, engine
+		toolInfo0 = parseToolInfo("lafke", version, engine)
+	} else if adapter, toolInfo0, err = setupTool(*toolName, tools, e, nil); err != nil {
+		return err
+	}
 	var corpusNames []string
 	for _, c := range selected {
 		corpusNames = append(corpusNames, c.Name)
 	}
 	run0 := runInfo{
-		Tool: parseToolInfo("lafke", version, engine), Benchmark: benchRevision(),
+		Tool: toolInfo0, Benchmark: benchRevision(),
 		Runs: *runs, Jobs: *jobs, UnitTimeoutSeconds: unitTimeout.Seconds(), Tier: *tier, Corpora: corpusNames,
 		Scoring: scoringInfo{Scheme: metricsScheme, CWEGroupsSHA256: cweGroupsDigest(cfg.CWEGroups)},
 	}
@@ -246,7 +268,13 @@ func run() error {
 		jb := queue[k]
 		c, u := selected[jb.corpus], units[jb.corpus][jb.unit]
 		_, tolerant := suites[c.Kind].(failureTolerant)
-		r, err := analyze(*lafke, c, u, *unitTimeout, tolerant)
+		var r *unitResult
+		var err error
+		if adapter != nil {
+			r, err = analyzeUnit(adapter, c, u, *unitTimeout, tolerant)
+		} else {
+			r, err = analyze(*lafke, c, u, *unitTimeout, tolerant)
+		}
 		if err != nil {
 			return err
 		}
@@ -301,7 +329,9 @@ func run() error {
 		if c.Timing != nil {
 			timed = *c.Timing
 		}
-		if timed && *runs > 0 {
+		if timed && *runs > 0 && adapter != nil {
+			logf("%s: timing is only measured for lafke so far; skipped for %s", c.Name, *toolName)
+		} else if timed && *runs > 0 {
 			args := lafkeArgs(c, units[i][0].Dir)
 			logf("%s: warm-up", c.Name)
 			if _, _, _, err := measure(*lafke, args, false, cr.Accuracy.AnalysisIncomplete > 0, 4**unitTimeout); err != nil {

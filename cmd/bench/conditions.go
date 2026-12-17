@@ -40,6 +40,9 @@ type toolInfo struct {
 	Engine        string `json:"engine,omitempty"`
 	EngineVersion string `json:"engine_version,omitempty"`
 	Protocol      int    `json:"protocol,omitempty"`
+	// Rules says which rules a tool that reads them was run with: the repository and the commit
+	// they were fetched at, or "unpinned: ..." for rules that are not one commit.
+	Rules string `json:"rules,omitempty"`
 }
 
 // benchInfo says which revision of this program produced the result.
@@ -64,6 +67,7 @@ type runInfo struct {
 func conditionsOf(c *corpus, rep *corpusReport, run runInfo) map[string]string {
 	out := map[string]string{
 		"kind":                 c.Kind,
+		"tool":                 run.Tool.Name,
 		"rev":                  c.Rev,
 		"command":              strings.Join(c.Command, " "),
 		"unit_timeout_seconds": strconv.FormatFloat(run.UnitTimeoutSeconds, 'f', -1, 64),
@@ -74,6 +78,9 @@ func conditionsOf(c *corpus, rep *corpusReport, run runInfo) map[string]string {
 	entry.Name = ""
 	if b, err := json.Marshal(entry); err == nil {
 		out["entry"] = sum(b)
+	}
+	if run.Tool.Rules != "" {
+		out["tool_rules"] = run.Tool.Rules
 	}
 	addExport(out, rep)
 	return out

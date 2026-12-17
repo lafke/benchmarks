@@ -43,6 +43,19 @@ func engineName(status string) string {
 	return strings.TrimSpace(status)
 }
 
+// toolLine says which tool a result is of, with the version of what it ran on.
+func toolLine(r result) string {
+	if r.Run != nil && r.Run.Tool.Name != "" && r.Run.Tool.Name != "lafke" {
+		t := r.Run.Tool
+		s := fmt.Sprintf("%s `%s`", t.Name, t.Version)
+		if t.Rules != "" {
+			s += fmt.Sprintf(", rules `%s`", t.Rules)
+		}
+		return s
+	}
+	return fmt.Sprintf("lafke `%s`, engine `%s`", r.Env.Lafke, engineName(r.Env.Engine))
+}
+
 func summaryMarkdown(rs []result) string {
 	var b strings.Builder
 	first := rs[0]
@@ -53,7 +66,7 @@ func summaryMarkdown(rs []result) string {
 	slices.SortFunc(corpora, func(a, c corpusResult) int { return strings.Compare(a.Name, c.Name) })
 
 	fmt.Fprintf(&b, "## Lafke benchmark\n\n")
-	fmt.Fprintf(&b, "lafke `%s`, engine `%s`, on %s/%s with %d CPUs.\n\n", first.Env.Lafke, engineName(first.Env.Engine), first.Env.OS, first.Env.Arch, first.Env.CPUs)
+	fmt.Fprintf(&b, "%s, on %s/%s with %d CPUs.\n\n", toolLine(first), first.Env.OS, first.Env.Arch, first.Env.CPUs)
 
 	fmt.Fprintf(&b, "### Detection accuracy\n\n%s", accHeader("Corpus", "Cases"))
 	for _, c := range corpora {

@@ -127,6 +127,9 @@ type unitResult struct {
 	// unsupported says why the tool was not run on the unit: it does not read its language or
 	// format. The unit has no findings, and is no analysis.
 	unsupported string
+	// What the run of the tool took, when it was measured: seconds of wall and CPU time and the
+	// peak memory in MiB. Zero when it was not.
+	wall, cpu, rss float64
 }
 
 // suite fetches a corpus, splits it into units and scores the findings of every unit.
