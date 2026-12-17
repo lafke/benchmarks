@@ -10,7 +10,12 @@ on:
         description: lafke release tag to measure, such as v0.1.0 (empty for the latest)
         default: ""
       corpora:
-        description: Comma-separated corpus names to run (empty for all)
+        description: Comma-separated corpus names to run (empty for all of the tier)
+        default: ""
+      tier:
+        description: Which corpora are listed. Empty is the default set that runs on a schedule; extended adds the suites by purpose and language, full the large ones, all everything
+        type: choice
+        options: ["", extended, full, all]
         default: ""
   # Sent by lafke/engine-releases once a new engine release is published.
   repository_dispatch:
@@ -43,9 +48,10 @@ jobs:
       - id: list
         env:
           SELECTED: ${{ inputs.corpora }}
+          TIER: ${{ inputs.tier }}
         run: |
           set -euo pipefail
-          all=$(go run ./cmd/bench -list)
+          all=$(go run ./cmd/bench -list ${TIER:+-tier "$TIER"})
           if [ -n "$SELECTED" ]; then
             all=$(jq -c --arg s "$SELECTED" '[ .[] | select(. as $n | ($s | split(",") | map(gsub(" "; "")) | index($n))) ]' <<<"$all")
           fi
@@ -107,6 +113,7 @@ jobs:
           path: |
             results/*.json
             results/*.jsonl
+            results/*.csv
           if-no-files-found: error
           retention-days: 1 # only handed to the summary job
 
@@ -134,3 +141,4 @@ jobs:
           path: |
             results/*.json
             results/*.jsonl
+            results/*.csv
