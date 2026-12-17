@@ -28,6 +28,7 @@ jobs:
   plan:
     name: Pick the engines
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       base: ${{ steps.plan.outputs.base }}
       head: ${{ steps.plan.outputs.head }}
@@ -149,6 +150,7 @@ jobs:
     needs: [plan, bench]
     if: ${{ !cancelled() && needs.bench.result != 'skipped' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       BASE: ${{ needs.plan.outputs.base }}
       HEAD_REF: ${{ needs.plan.outputs.head }}

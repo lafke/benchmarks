@@ -30,6 +30,7 @@ jobs:
   plan:
     name: Plan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       corpora: ${{ steps.plan.outputs.corpora }}
     steps:
@@ -114,6 +115,7 @@ jobs:
     needs: [plan, bench]
     if: ${{ !cancelled() && needs.bench.result != 'skipped' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       BASE: ${{ inputs.base }}
       HEAD_REF: ${{ inputs.head }}
