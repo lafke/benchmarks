@@ -135,6 +135,25 @@ func diffConditions(a, b map[string]string) []string {
 	return out
 }
 
+var hexDigestRe = regexp.MustCompile(`^[0-9a-f]{32,}$`)
+
+// conditionValue is a condition as it is shown: a digest is cut to the start that tells it apart.
+func conditionValue(v string) string {
+	if hexDigestRe.MatchString(v) {
+		return v[:12]
+	}
+	return v
+}
+
+// describeDiff names the parts that differ, with their values on both sides.
+func describeDiff(a, b map[string]string) []string {
+	var out []string
+	for _, k := range diffConditions(a, b) {
+		out = append(out, fmt.Sprintf("%s (%s → %s)", k, conditionValue(a[k]), conditionValue(b[k])))
+	}
+	return out
+}
+
 // timingParts say whether the times of two results compare: the same kind of machine.
 func timingParts(e environment) map[string]string {
 	return map[string]string{

@@ -438,3 +438,104 @@ func TestTheComparisonShowsTheCoverageOfBothResults(t *testing.T) {
 		t.Fatalf("coverage is not shown:\n%s", md)
 	}
 }
+
+// runWith stores a run of twoCases and reads it back with the given recorded tool and conditions.
+func runWith(t *testing.T, date string, tool toolInfo, conditions map[string]string) stored {
+	t.Helper()
+	dir := t.TempDir()
+	storeRun(t, dir, date, twoCases(nil))
+	s, err := loadRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Run = &runInfo{Tool: tool, Benchmark: benchInfo{Revision: "0123456789abcdef", Dirty: false}}
+	s.Corpora[0].Conditions = conditions
+	return s
+}
+
+func sameConditions() map[string]string {
+	return map[string]string{"kind": kindLafkeCorpus, "tool": "lafke", "rev": "r1", "command": "sast", "unit_timeout_seconds": "600", "scoring": metricsScheme + "/tolerance=0", "files_digest": "d1"}
+}
+
+func TestResultsOfTwoEngineVersionsAreCompared(t *testing.T) {
+	a := runWith(t, "2026-01-01T00:00:00Z", toolInfo{Name: "lafke", Version: "v0.9.0", Engine: "lafke-engine (v0.1.2)", EngineVersion: "v0.1.2"}, sameConditions())
+	b := runWith(t, "2026-01-02T00:00:00Z", toolInfo{Name: "lafke", Version: "v0.9.1", Engine: "lafke-engine (v0.1.3)", EngineVersion: "v0.1.3"}, sameConditions())
+	var out strings.Builder
+	code, err := regressStored(a, b, defaultThresholds(), "", &out)
+	if err != nil || code != exitPass {
+		t.Fatalf("code %d, %v\n%s", code, err, out.String())
+	}
+	md := out.String()
+	// The versions are what the check is about, so both are named and the difference is said.
+	for _, want := range []string{"v0.1.2", "v0.1.3", "The tool versions differ"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("missing %q in\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "Not comparable") {
+		t.Fatalf("another version made the results not comparable:\n%s", md)
+	}
+}
+
+func TestTwoBuildsCalledDevAreToldApartByTheirDigest(t *testing.T) {
+	one := toolInfo{Name: "lafke", Version: "dev", Engine: "lafke-engine (dev)", EngineVersion: "dev", EngineSHA256: strings.Repeat("a", 64)}
+	two := one
+	two.EngineSHA256 = strings.Repeat("b", 64)
+	var out strings.Builder
+	if _, err := regressStored(runWith(t, "2026-01-01T00:00:00Z", one, sameConditions()), runWith(t, "2026-01-02T00:00:00Z", two, sameConditions()), defaultThresholds(), "", &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "The tool versions differ") || !strings.Contains(out.String(), "aaaaaaaaaaaa") || !strings.Contains(out.String(), "bbbbbbbbbbbb") {
+		t.Fatalf("the two builds are not told apart:\n%s", out.String())
+	}
+	out.Reset()
+	if _, err := regressStored(runWith(t, "2026-01-01T00:00:00Z", one, sameConditions()), runWith(t, "2026-01-02T00:00:00Z", one, sameConditions()), defaultThresholds(), "", &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "the same tool version") {
+		t.Fatalf("a run against the same build is not said to be one:\n%s", out.String())
+	}
+}
+
+func TestACheckedConditionMakesResultsNotComparableAndIsNamedWithItsValues(t *testing.T) {
+	tool := toolInfo{Name: "lafke", Version: "v1"}
+	for key, other := range map[string]string{"unit_timeout_seconds": "300", "scoring": metricsScheme + "/tolerance=2", "files_digest": "d2", "rev": "r2", "tool": "semgrep"} {
+		cond := sameConditions()
+		cond[key] = other
+		var out strings.Builder
+		code, err := regressStored(runWith(t, "2026-01-01T00:00:00Z", tool, sameConditions()), runWith(t, "2026-01-02T00:00:00Z", tool, cond), defaultThresholds(), "", &out)
+		if err != nil || code != exitUnusable {
+			t.Fatalf("%s: code %d, %v", key, code, err)
+		}
+		want := key + " (" + sameConditions()[key] + " → " + other + ")"
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%s: %q is not named in\n%s", key, want, out.String())
+		}
+	}
+}
+
+// One side of a regression check is a directory of results made by several jobs. They have to be
+// made by one tool: a side that is two versions is neither of them.
+func TestASideMadeByTwoToolVersionsCannotBeJudged(t *testing.T) {
+	a := runWith(t, "2026-01-01T00:00:00Z", toolInfo{Name: "lafke", Version: "v1", EngineVersion: "v0.1.2"}, sameConditions())
+	b := runWith(t, "2026-01-02T00:00:00Z", toolInfo{Name: "lafke", Version: "v1", EngineVersion: "v0.1.3"}, sameConditions())
+	b.Tools = []toolInfo{{Name: "lafke", Version: "v1", EngineVersion: "v0.1.3"}, {Name: "lafke", Version: "v1", EngineVersion: "v0.1.4"}}
+	var out strings.Builder
+	code, err := regressStored(a, b, defaultThresholds(), "", &out)
+	if err != nil || code != exitUnusable || !strings.Contains(out.String(), "more than one tool version") {
+		t.Fatalf("code %d, %v\n%s", code, err, out.String())
+	}
+}
+
+func TestAResultFromAModifiedBenchmarkTreeIsSaidSo(t *testing.T) {
+	a := runWith(t, "2026-01-01T00:00:00Z", toolInfo{Name: "lafke", Version: "v1"}, sameConditions())
+	b := runWith(t, "2026-01-02T00:00:00Z", toolInfo{Name: "lafke", Version: "v2"}, sameConditions())
+	b.Run.Benchmark.Dirty = true
+	var out strings.Builder
+	if _, err := regressStored(a, b, defaultThresholds(), "", &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "modified") {
+		t.Fatalf("a result that cannot be repeated is not marked:\n%s", out.String())
+	}
+}

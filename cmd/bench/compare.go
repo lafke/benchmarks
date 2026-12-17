@@ -19,6 +19,9 @@ type stored struct {
 	Num   int
 	Label string // how the comparison names it: "#12", or the directory of a run
 	Path  string
+	// Tools lists the different tools (name, version, engine) that made the results of a run read
+	// from a directory. It is empty for one result, and has one entry when they agree.
+	Tools []toolInfo
 	result
 }
 
@@ -190,7 +193,7 @@ func compareMarkdown(a, b stored) string {
 	// cases, and they are named, not compared.
 	var notComparable, comparable []string
 	for _, n := range common {
-		if diff := diffConditions(ia[n].conditions(), ib[n].conditions()); len(diff) > 0 {
+		if diff := describeDiff(ia[n].conditions(), ib[n].conditions()); len(diff) > 0 {
 			notComparable = append(notComparable, fmt.Sprintf("`%s`: scored under other conditions (%s)", n, strings.Join(diff, ", ")))
 			continue
 		}
@@ -327,6 +330,9 @@ func loadRun(dir string) (stored, error) {
 		}
 		if err := checkResultSchema(f, r); err != nil {
 			return stored{}, err
+		}
+		if r.Run != nil && !slices.Contains(run.Tools, r.Run.Tool) {
+			run.Tools = append(run.Tools, r.Run.Tool)
 		}
 		if i == 0 {
 			run.result = r

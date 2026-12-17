@@ -332,21 +332,30 @@ one file, a hard-negative technique); none is simple, one moderate, more complex
 
 ## Reproducibility
 
-A result records what decides whether two results compare: the tool and its version (and, for Lafke,
-the engine and protocol), the revision of this program, the number of runs and jobs, the unit timeout,
-the scoring scheme and a digest of `cwe_groups`, and for each corpus the revision, the command, a digest
-of the entry, and what the export says about itself (corpus, schema and generator versions,
-`config_hash`, `files_digest`, the digest of the metadata and the revision that wrote it). The machine
-is recorded with the CPU model, memory and kernel where the platform tells them. The engine is
-recorded by its version and by the SHA-256 of its binary, because two local builds can both call
-themselves `dev`; the result keeps no path of the machine it ran on.
+A result records two kinds of thing, and they are kept apart.
+
+- **Versions** say what was measured: the tool and its version (for Lafke also the engine, its
+  protocol and the digest of its binary), and the revision of this program, with whether its tree was
+  modified. They never make results incomparable: comparing two versions of the tool is what the
+  comparison commands and the regression check are for, and they name both.
+- **Conditions** decide whether two results compare at all. For each corpus they are the tool's name,
+  its rules (Semgrep, CodeQL), the revision, the command, a digest of the entry, the unit timeout, the
+  scoring scheme with its location tolerance and a digest of `cwe_groups`, and what the export says
+  about itself (corpus, schema and generator versions, `config_hash`, `files_digest`, the digest of the
+  metadata). Also recorded, but not conditions: the number of runs and jobs. The machine is recorded
+  with the CPU model, memory and kernel where the platform tells them; it decides only whether times
+  compare.
+
+The engine is recorded by its version and by the SHA-256 of its binary, because two local builds can
+both call themselves `dev`; the result keeps no path of the machine it ran on.
 
 The comparison commands compare only what was scored under the same conditions. A corpus that differs
-in any recorded condition both results have is listed under "Not compared" with the names of the
-conditions, and times of two machines are not compared. Results written before conditions were recorded
-are compared on the revision, the command and the digests they have. The regression check
-(below) refuses in the same cases. An export with holdout cases is refused, and nothing here reads or
-writes a holdout key.
+in a recorded condition both results have is listed under "Not compared" with the condition and its
+value on both sides, and times of two machines are not compared. Results written before conditions were
+recorded are compared on the revision, the command and the digests they have. The regression check
+(below) refuses in the same cases, and also when one side is a directory of results made by more than
+one tool version. An export with holdout cases is refused, and nothing here reads or writes a holdout
+key.
 
 To repeat a run, take the entry of `corpora.json` and the versions the result names, run the same
 command, and compare the two results; for the same conditions the accuracy is the same, apart from

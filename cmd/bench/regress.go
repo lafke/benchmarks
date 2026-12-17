@@ -453,9 +453,51 @@ func (r *corpusRegress) judge(th thresholds) {
 	}
 }
 
+// runSide says what made one side of a comparison: the tool with its version, and the revision of
+// this program. These are what the check compares and what it records; they never decide whether
+// two results compare.
+type runSide struct {
+	Tool string `json:"tool"`
+	// Info is the recorded tool, empty for a result written before it was recorded.
+	Info       *toolInfo `json:"tool_info,omitempty"`
+	Bench      string    `json:"benchmark,omitempty"`
+	BenchDirty bool      `json:"benchmark_modified,omitempty"`
+}
+
+func sideOf(s stored) runSide {
+	out := runSide{Tool: versionText(s.result)}
+	if s.Run != nil {
+		t := s.Run.Tool
+		out.Info = &t
+		out.Bench, out.BenchDirty = s.Run.Benchmark.Revision, s.Run.Benchmark.Dirty
+	}
+	return out
+}
+
+// versionText says which tool a result is of, with its version, engine and the rules it ran with.
+func versionText(r result) string {
+	if r.Run == nil || r.Run.Tool.Name == "" {
+		return toolLine(r)
+	}
+	t := r.Run.Tool
+	s := fmt.Sprintf("%s `%s`", t.Name, t.Version)
+	if t.Engine != "" {
+		s += fmt.Sprintf(", engine `%s`", t.Engine)
+	}
+	if t.EngineSHA256 != "" {
+		s += fmt.Sprintf(" (build `%s`)", shortDigest(t.EngineSHA256))
+	}
+	if t.Rules != "" {
+		s += fmt.Sprintf(", rules `%s`", t.Rules)
+	}
+	return s
+}
+
 // regressReport is the comparison of every corpus two results have in common.
 type regressReport struct {
 	Base, Head string           `json:"-"`
+	BaseSide   runSide          `json:"base"`
+	HeadSide   runSide          `json:"head"`
 	Corpora    []*corpusRegress `json:"corpora"`
 	Skipped    []string         `json:"skipped,omitempty"`
 }
@@ -505,6 +547,37 @@ func writeCaseList(s *strings.Builder, title string, cs []caseChange, limit int)
 	}
 }
 
+// versionsMarkdown names what made the two results and whether it is the same. Another tool
+// version is what a regression check is for; the conditions that decide whether the results
+// compare at all are reported per corpus.
+func (r *regressReport) versionsMarkdown() string {
+	var s strings.Builder
+	fmt.Fprintf(&s, "| | Tool | Benchmark program |\n| --- | --- | --- |\n")
+	for _, x := range []struct {
+		label string
+		side  runSide
+	}{{"Base", r.BaseSide}, {"Head", r.HeadSide}} {
+		bench := "not recorded"
+		if x.side.Bench != "" {
+			bench = "`" + shortDigest(x.side.Bench) + "`"
+			if x.side.BenchDirty {
+				bench += " (a modified tree: cannot be repeated from the revision)"
+			}
+		}
+		fmt.Fprintf(&s, "| %s | %s | %s |\n", x.label, x.side.Tool, bench)
+	}
+	switch {
+	case r.BaseSide.Info == nil || r.HeadSide.Info == nil:
+		fmt.Fprintf(&s, "\nThe tool version of one result was not recorded, so it is not known whether the versions differ.\n")
+	case *r.BaseSide.Info != *r.HeadSide.Info:
+		fmt.Fprintf(&s, "\nThe tool versions differ: that is the change this check judges. It does not make the results incomparable; the conditions that do are the corpus and its content, the scoring rules, the time limit, the tool's name and its rules.\n")
+	default:
+		fmt.Fprintf(&s, "\nBoth results ran the same tool version, so this check compares two runs, not two versions.\n")
+	}
+	s.WriteString("\n")
+	return s.String()
+}
+
 // markdown writes the comparison. It lists at most 20 cases of each kind.
 func (r *regressReport) markdown() string {
 	var s strings.Builder
@@ -514,6 +587,7 @@ func (r *regressReport) markdown() string {
 	}
 	verdict := map[int]string{exitPass: "No regression.", exitRegression: "**Regression found.**", exitUnusable: "**Not comparable:** the verdict is unknown."}[r.exitCode()]
 	fmt.Fprintf(&s, "%s\n\n", verdict)
+	s.WriteString(r.versionsMarkdown())
 	if len(r.Corpora) > 0 {
 		fmt.Fprintf(&s, "| Corpus | Cases | New FN | New FP | Fixed FN | Fixed FP | Analysis lost | Recall | FPR | Result |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |\n")
 	}
@@ -612,7 +686,7 @@ func resultDir(s stored) string {
 
 // regress compares two results under the thresholds.
 func regress(a, b stored, th thresholds) (*regressReport, error) {
-	rep := &regressReport{Base: a.Label, Head: b.Label}
+	rep := &regressReport{Base: a.Label, Head: b.Label, BaseSide: sideOf(a), HeadSide: sideOf(b)}
 	index := func(r stored) map[string]corpusResult {
 		m := map[string]corpusResult{}
 		for _, c := range r.Corpora {
@@ -647,8 +721,16 @@ func regress(a, b stored, th thresholds) (*regressReport, error) {
 		default:
 			r = &corpusRegress{Name: n, NotComparable: []string{"a result has no per-case records (cases file), so the cases cannot be matched; run both again with this version"}}
 		}
-		if diff := diffConditions(ca.conditions(), cb.conditions()); len(diff) > 0 {
+		if diff := describeDiff(ca.conditions(), cb.conditions()); len(diff) > 0 {
 			r.NotComparable = append(r.NotComparable, "scored under other conditions: "+strings.Join(diff, ", "))
+		}
+		for _, side := range []struct {
+			name string
+			s    stored
+		}{{"base", a}, {"head", b}} {
+			if len(side.s.Tools) > 1 {
+				r.NotComparable = append(r.NotComparable, fmt.Sprintf("the results of %s were made by more than one tool version (%d), so it is not one version to compare", side.name, len(side.s.Tools)))
+			}
 		}
 		r.comparePerformance(ca, cb, sameMachine, th)
 		r.judge(th)
