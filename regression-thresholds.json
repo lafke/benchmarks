@@ -1,0 +1,12 @@
+{
+  "max_new_fn": 0,
+  "max_new_fp": 0,
+  "max_analysis_lost": 0,
+  "max_recall_drop_pp": 0,
+  "max_fpr_rise_pp": 0,
+  "slice_min_cases": 10,
+  "slice_max_recall_drop_pp": 0,
+  "slice_max_fpr_rise_pp": 0,
+  "max_time_increase_pct": 25,
+  "max_memory_increase_pct": 25
+}
