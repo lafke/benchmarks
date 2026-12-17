@@ -188,6 +188,13 @@ type corpusReport struct {
 	// Metrics holds the analyzed-only scheme and the coverage of the analysis; see lafkecorpus_metrics.go.
 	Metrics *metricsReport `json:"metrics"`
 
+	// Slices holds the same counts by axis: language, framework, cwe, category, files and, with the
+	// evaluation metadata, data_flow, control_flow, input_channel, project_structure, hard_negative
+	// and complexity. See lafkecorpus_slices.go.
+	Slices map[string]map[string]*sliceStats `json:"slices"`
+	// MetadataMissing is true when the axes that need the evaluation metadata were not computed.
+	MetadataMissing bool `json:"metadata_missing,omitempty"`
+
 	ByCWE        map[string]*sliceStats `json:"by_cwe"`
 	ByFramework  map[string]*sliceStats `json:"by_framework"`
 	BySplit      map[string]*sliceStats `json:"by_split"`

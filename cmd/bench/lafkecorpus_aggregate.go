@@ -186,6 +186,7 @@ func (r *corpusReport) aggregate() {
 	}
 	r.pairs()
 	r.consistency(byID)
+	r.slicesBy()
 	r.computeMetrics()
 }
 
