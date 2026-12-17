@@ -1,0 +1,209 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// A result says under which conditions it was measured, so that two results are compared only
+// when they were scored the same way, and so that a run can be repeated.
+//
+// Two kinds of condition decide whether results compare. What was scored (the corpus revision,
+// the content and the configuration of an export, the scoring rules, the time a unit was given)
+// decides whether accuracies compare. Where it was timed decides whether times compare; see
+// timingParts. The version of the tool under test is no condition: comparing two versions is the
+// point of a comparison.
+
+// resultSchema is the version of the result file. A reader refuses a newer one, which it cannot
+// know how to read; a file without one was written before it was recorded, and is read as it was.
+const resultSchema = 2
+
+// scoringInfo records how a finding is matched to a case and which scheme computed the metrics.
+type scoringInfo struct {
+	Scheme                 string `json:"scheme"`
+	LocationToleranceLines int    `json:"location_tolerance_lines"`
+	CWEGroupsSHA256        string `json:"cwe_groups_sha256"`
+}
+
+// toolInfo says which tool was measured: its name, its version, and what it runs on.
+type toolInfo struct {
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	Engine        string `json:"engine,omitempty"`
+	EngineVersion string `json:"engine_version,omitempty"`
+	Protocol      int    `json:"protocol,omitempty"`
+}
+
+// benchInfo says which revision of this program produced the result.
+type benchInfo struct {
+	Revision string `json:"revision,omitempty"`
+	Dirty    bool   `json:"dirty,omitempty"`
+}
+
+// runInfo is the evaluation setting of a run, as far as it is not the environment or a corpus.
+type runInfo struct {
+	Tool               toolInfo    `json:"tool"`
+	Benchmark          benchInfo   `json:"benchmark"`
+	Runs               int         `json:"runs"`
+	Jobs               int         `json:"jobs"`
+	UnitTimeoutSeconds float64     `json:"unit_timeout_seconds"`
+	Tier               string      `json:"tier,omitempty"`
+	Corpora            []string    `json:"corpora"`
+	Scoring            scoringInfo `json:"scoring"`
+}
+
+// conditionsOf names the parts that decide whether the accuracy of a corpus compares with another.
+func conditionsOf(c *corpus, rep *corpusReport, run runInfo) map[string]string {
+	out := map[string]string{
+		"kind":                 c.Kind,
+		"rev":                  c.Rev,
+		"command":              strings.Join(c.Command, " "),
+		"unit_timeout_seconds": strconv.FormatFloat(run.UnitTimeoutSeconds, 'f', -1, 64),
+		"scoring":              fmt.Sprintf("%s/tolerance=%d", run.Scoring.Scheme, run.Scoring.LocationToleranceLines),
+		"cwe_groups":           run.Scoring.CWEGroupsSHA256,
+	}
+	entry := *c
+	entry.Name = ""
+	if b, err := json.Marshal(entry); err == nil {
+		out["entry"] = sum(b)
+	}
+	addExport(out, rep)
+	return out
+}
+
+// addExport adds what an export says about itself.
+func addExport(out map[string]string, rep *corpusReport) {
+	if rep == nil || rep.Export == nil {
+		return
+	}
+	x := rep.Export
+	out["config_hash"], out["files_digest"], out["corpus_version"] = x.ConfigHash, x.FilesDigest, x.CorpusVersion
+	out["schema_version"], out["generator_version"] = strconv.Itoa(x.SchemaVersion), x.GeneratorVersion
+	if x.Metadata != nil {
+		out["metadata_digest"] = x.Metadata.FileSHA256
+	}
+	for k, v := range out {
+		if v == "" || v == "0" && k == "schema_version" {
+			delete(out, k)
+		}
+	}
+}
+
+// conditions are the recorded conditions of a result or, for one written before they were, what
+// it still says: the revision, the command and the digests of its export.
+func (c corpusResult) conditions() map[string]string {
+	if len(c.Conditions) > 0 {
+		return c.Conditions
+	}
+	out := map[string]string{"kind": c.Kind, "rev": c.Rev, "command": strings.Join(c.Command[min(1, len(c.Command)):], " ")}
+	addExport(out, c.Report)
+	return out
+}
+
+// diffConditions names the parts that two sets of conditions both have and that differ. A part
+// that only one side recorded is unknown, not different.
+func diffConditions(a, b map[string]string) []string {
+	var out []string
+	for k, v := range a {
+		if w, ok := b[k]; ok && v != w {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// timingParts say whether the times of two results compare: the same kind of machine.
+func timingParts(e environment) map[string]string {
+	return map[string]string{
+		"os": e.OS, "arch": e.Arch, "cpus": strconv.Itoa(e.CPUs), "cpu_model": e.CPUModel,
+		"memory_mib": strconv.Itoa(e.MemoryMiB),
+	}
+}
+
+// checkResultSchema refuses a result that a newer program wrote.
+func checkResultSchema(name string, r result) error {
+	if r.Schema > resultSchema {
+		return fmt.Errorf("%s: result_schema %d is newer than this program reads (%d)", name, r.Schema, resultSchema)
+	}
+	return nil
+}
+
+// describeEnvironment records the machine and the toolchain. The CPU model, the memory and the
+// kernel are read where the platform offers them and are empty elsewhere.
+func describeEnvironment() environment {
+	e := environment{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Go: runtime.Version()}
+	if runtime.GOOS != "linux" {
+		return e
+	}
+	if b, err := os.ReadFile("/proc/cpuinfo"); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if k, v, ok := strings.Cut(l, ":"); ok && strings.TrimSpace(k) == "model name" {
+				e.CPUModel = strings.TrimSpace(v)
+				break
+			}
+		}
+	}
+	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if rest, ok := strings.CutPrefix(l, "MemTotal:"); ok {
+				if kb, err := strconv.Atoi(strings.Fields(rest)[0]); err == nil {
+					e.MemoryMiB = kb / 1024
+				}
+				break
+			}
+		}
+	}
+	if b, err := os.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
+		e.Kernel = strings.TrimSpace(string(b))
+	}
+	return e
+}
+
+// parseToolInfo reads the output of `lafke version` and `lafke engine status`. The path of the
+// engine on this machine is not kept.
+func parseToolInfo(name, version, status string) toolInfo {
+	info := toolInfo{Name: name, Version: version}
+	for _, l := range strings.Split(status, "\n") {
+		if v, ok := strings.CutPrefix(l, "protocol:"); ok {
+			info.Protocol, _ = strconv.Atoi(strings.TrimSpace(v))
+		}
+		if v, ok := strings.CutPrefix(l, "engine:"); ok {
+			path, rest, _ := strings.Cut(strings.TrimSpace(v), " ")
+			info.Engine = strings.TrimSpace(filepath.Base(path) + " " + rest)
+			if i, j := strings.LastIndex(rest, "("), strings.LastIndex(rest, ")"); i >= 0 && j > i {
+				info.EngineVersion = rest[i+1 : j]
+			}
+		}
+	}
+	return info
+}
+
+// benchRevision is the revision of this program's repository, when it is run from one.
+func benchRevision() benchInfo {
+	rev, err := exec.Command("git", "rev-parse", "HEAD").Output()
+	if err != nil {
+		return benchInfo{}
+	}
+	dirty, _ := exec.Command("git", "status", "--porcelain").Output()
+	return benchInfo{Revision: strings.TrimSpace(string(rev)), Dirty: len(strings.TrimSpace(string(dirty))) > 0}
+}
+
+// cweGroupsDigest identifies the CWE groups that matching used.
+func cweGroupsDigest(groups [][]int) string {
+	sorted := make([][]int, len(groups))
+	for i, g := range groups {
+		sorted[i] = slices.Sorted(slices.Values(g))
+	}
+	slices.SortFunc(sorted, func(a, b []int) int { return slices.Compare(a, b) })
+	b, _ := json.Marshal(sorted)
+	return sum(b)
+}

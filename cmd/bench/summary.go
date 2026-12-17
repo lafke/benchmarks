@@ -146,6 +146,9 @@ func mergeResults(dir string) error {
 		if err := json.Unmarshal(data, &r); err != nil {
 			return fmt.Errorf("%s: %w", f, err)
 		}
+		if err := checkResultSchema(f, r); err != nil {
+			return err
+		}
 		rs = append(rs, r)
 	}
 	if len(rs) == 0 {

@@ -38,6 +38,9 @@ func loadStored(dir string) ([]stored, error) {
 		if err := json.Unmarshal(data, &s.result); err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
+		if err := checkResultSchema(f, s.result); err != nil {
+			return nil, err
+		}
 		all = append(all, s)
 	}
 	slices.SortFunc(all, func(a, b stored) int {
@@ -182,13 +185,23 @@ func compareMarkdown(a, b stored) string {
 		return s.String()
 	}
 
+	// Results compare only when they were scored the same way: the same revision, the same
+	// content and configuration, the same scoring rules. Otherwise the numbers are about other
+	// cases, and they are named, not compared.
+	var notComparable, comparable []string
+	for _, n := range common {
+		if diff := diffConditions(ia[n].conditions(), ib[n].conditions()); len(diff) > 0 {
+			notComparable = append(notComparable, fmt.Sprintf("`%s`: scored under other conditions (%s)", n, strings.Join(diff, ", ")))
+			continue
+		}
+		comparable = append(comparable, n)
+	}
+	common = comparable
+
 	fmt.Fprintf(&s, "\n### Detection accuracy\n\n| Corpus | TP | FP | FN | TN | Recall | Precision | F1 | J |\n| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |\n")
 	var notes []string
 	for _, n := range common {
 		ca, cb := ia[n], ib[n]
-		if ca.Rev != cb.Rev {
-			notes = append(notes, fmt.Sprintf("`%s` is at a different revision (%.7s and %.7s), so its scores compare other cases", n, ca.Rev, cb.Rev))
-		}
 		xa, xb := ca.Accuracy, cb.Accuracy
 		if xa == nil || xb == nil {
 			continue
@@ -210,9 +223,21 @@ func compareMarkdown(a, b stored) string {
 	s.WriteString(corpusMD)
 	notes = append(notes, corpusNotes...)
 
+	if len(notComparable) > 0 {
+		fmt.Fprintf(&s, "\n### Not compared\n\nThese corpora are in both results, but were scored under other conditions, so their numbers describe other cases. Run both again under the same conditions.\n\n")
+		for _, n := range notComparable {
+			fmt.Fprintf(&s, "- %s\n", n)
+		}
+	}
+
+	sameMachine := len(diffConditions(timingParts(a.Env), timingParts(b.Env))) == 0
 	timed := false
 	for _, n := range common {
 		timed = timed || (ia[n].Wall != nil && ib[n].Wall != nil)
+	}
+	if timed && !sameMachine {
+		notes = append(notes, "the two results were measured on different machines ("+strings.Join(diffConditions(timingParts(a.Env), timingParts(b.Env)), ", ")+"), so their times and memory are not compared")
+		timed = false
 	}
 	if timed {
 		fmt.Fprintf(&s, "\n### Speed and memory\n\n| Corpus | Median (s) | Time | Peak memory (MiB) |\n| --- | --- | --- | --- |\n")
@@ -236,10 +261,7 @@ func compareMarkdown(a, b stored) string {
 			fmt.Fprintf(&s, "| **all above** | %.2f → %.2f (%s) | %s | |\n", totalA.Median, totalB.Median,
 				signed(totalB.Median-totalA.Median, "%.2f"), timeChange(totalA, totalB))
 		}
-		fmt.Fprintf(&s, "\nTime is a rough guide: \"about the same\" means within 10%% or within the spread of the runs. Timings from different machines or runs of different noise are not comparable; check the environment lines above.\n")
-		if a.Env.OS != b.Env.OS || a.Env.Arch != b.Env.Arch || a.Env.CPUs != b.Env.CPUs {
-			notes = append(notes, "the two results were measured on different machines, so the timings do not compare")
-		}
+		fmt.Fprintf(&s, "\nTime is a rough guide: \"about the same\" means within 10%% or within the spread of the runs.\n")
 	}
 	if len(skipped) > 0 {
 		notes = append(notes, "only in one result and left out: "+strings.Join(skipped, ", "))
@@ -304,6 +326,9 @@ func loadRun(dir string) (stored, error) {
 		var r result
 		if err := json.Unmarshal(data, &r); err != nil {
 			return stored{}, fmt.Errorf("%s: %w", f, err)
+		}
+		if err := checkResultSchema(f, r); err != nil {
+			return stored{}, err
 		}
 		if i == 0 {
 			run.result = r

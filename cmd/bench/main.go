@@ -27,6 +27,10 @@ type environment struct {
 	Go     string `json:"go"`
 	Lafke  string `json:"lafke"`
 	Engine string `json:"engine"`
+	// Where the platform says so: the CPU model, the memory and the kernel of the machine.
+	CPUModel  string `json:"cpu_model,omitempty"`
+	MemoryMiB int    `json:"memory_mib,omitempty"`
+	Kernel    string `json:"kernel,omitempty"`
 }
 
 type corpusResult struct {
@@ -41,13 +45,20 @@ type corpusResult struct {
 	Accuracy *accuracy            `json:"accuracy,omitempty"`
 	Samples  map[string][]float64 `json:"samples,omitempty"`
 	Report   *corpusReport        `json:"lafke_corpus,omitempty"` // what a suite reports beyond the accuracy
+	// Conditions are the parts that decide whether the accuracy of this corpus compares with
+	// another result's; see conditions.go.
+	Conditions map[string]string `json:"conditions,omitempty"`
 }
 
 type result struct {
+	// Schema is the version of this file; see resultSchema. Results from before it was recorded
+	// have none.
+	Schema  int            `json:"result_schema,omitempty"`
 	Date    string         `json:"date"`
 	Env     environment    `json:"environment"`
 	Runs    int            `json:"runs_per_corpus"`
 	Jobs    int            `json:"jobs"`
+	Run     *runInfo       `json:"run,omitempty"`
 	Corpora []corpusResult `json:"corpora"`
 }
 
@@ -163,12 +174,18 @@ func run() error {
 		return err
 	}
 	e := &env{cache: absCache, groups: newCWEGroups(cfg.CWEGroups), sem: make(chan struct{}, *jobs), exports: exports, metadata: metadata}
-	res := result{
-		Date: time.Now().UTC().Format(time.RFC3339),
-		Env: environment{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(),
-			Go: runtime.Version(), Lafke: version, Engine: engine},
-		Runs: *runs, Jobs: *jobs,
+	env0 := describeEnvironment()
+	env0.Lafke, env0.Engine = version, engine
+	var corpusNames []string
+	for _, c := range selected {
+		corpusNames = append(corpusNames, c.Name)
 	}
+	run0 := runInfo{
+		Tool: parseToolInfo("lafke", version, engine), Benchmark: benchRevision(),
+		Runs: *runs, Jobs: *jobs, UnitTimeoutSeconds: unitTimeout.Seconds(), Tier: *tier, Corpora: corpusNames,
+		Scoring: scoringInfo{Scheme: metricsScheme, CWEGroupsSHA256: cweGroupsDigest(cfg.CWEGroups)},
+	}
+	res := result{Schema: resultSchema, Date: time.Now().UTC().Format(time.RFC3339), Env: env0, Runs: *runs, Jobs: *jobs, Run: &run0}
 
 	// Fetch every corpus at the same time; the semaphore bounds the git operations.
 	units := make([][]unit, len(selected))
@@ -241,6 +258,7 @@ func run() error {
 			}
 		}
 		cr.Accuracy, cr.Report = acc, rep
+		cr.Conditions = conditionsOf(c, rep, run0)
 		if rep != nil {
 			// Next to the result, not in it: the records name every case that went wrong.
 			rep.DiscrepanciesFile = name + "." + c.Name + ".discrepancies.jsonl"

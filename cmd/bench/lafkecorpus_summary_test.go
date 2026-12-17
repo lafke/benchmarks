@@ -70,17 +70,28 @@ func TestSummaryWithoutALafkeCorpusIsUnchanged(t *testing.T) {
 	}
 }
 
-func TestCompareShowsPairsAndConsistencyAndFlagsOtherContent(t *testing.T) {
+func TestCompareShowsPairsAndConsistencyAndRefusesOtherContent(t *testing.T) {
 	a := stored{Label: "#1", result: result{Corpora: []corpusResult{sampleCorpusResult(strings.Repeat("b", 64), 8, 18)}}}
 	b := stored{Label: "#2", result: result{Corpora: []corpusResult{sampleCorpusResult(strings.Repeat("c", 64), 9, 20)}}}
+	// Another export is another set of cases: its numbers are named, not compared.
 	md := compareMarkdown(a, b)
-	for _, want := range []string{"Lafke corpus", "80.00% → 90.00%", "90.00% → 100.00%", "different content"} {
+	for _, want := range []string{"Not compared", "files_digest"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("%q is missing from:\n%s", want, md)
 		}
 	}
+	for _, bad := range []string{"80.00% → 90.00%", "90.00% → 100.00%"} {
+		if strings.Contains(md, bad) {
+			t.Errorf("results of other content were compared (%q):\n%s", bad, md)
+		}
+	}
 	same := compareMarkdown(a, stored{Label: "#2", result: result{Corpora: []corpusResult{sampleCorpusResult(strings.Repeat("b", 64), 9, 20)}}})
-	if strings.Contains(same, "different content") {
-		t.Errorf("the same content was flagged:\n%s", same)
+	for _, want := range []string{"Lafke corpus", "80.00% → 90.00%", "90.00% → 100.00%"} {
+		if !strings.Contains(same, want) {
+			t.Errorf("%q is missing from:\n%s", want, same)
+		}
+	}
+	if strings.Contains(same, "Not compared") {
+		t.Errorf("the same content was refused:\n%s", same)
 	}
 }
