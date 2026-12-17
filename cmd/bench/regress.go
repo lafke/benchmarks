@@ -677,16 +677,8 @@ func regressStored(a, b stored, th thresholds, jsonPath string, w io.Writer) (in
 	if _, err := io.WriteString(w, md); err != nil {
 		return exitUnusable, err
 	}
-	if path := os.Getenv("GITHUB_STEP_SUMMARY"); path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
-		if err != nil {
-			return exitUnusable, err
-		}
-		_, err = f.WriteString(md)
-		f.Close()
-		if err != nil {
-			return exitUnusable, err
-		}
+	if err := appendToSummary(md); err != nil {
+		return exitUnusable, err
 	}
 	if jsonPath != "" {
 		out := struct {

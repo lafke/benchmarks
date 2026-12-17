@@ -96,7 +96,9 @@ func run() error {
 	headDir := flag.String("head-dir", "", "compare runs: a directory with the results of the run to compare to (with -base-dir)")
 	list := flag.Bool("list", false, "print the corpus names as a JSON array and exit; only the default tier unless -tier says otherwise")
 	tier := flag.String("tier", "", "which corpora run: default (no choice), extended, full or all; -only names run whatever their tier")
-	var only, exportFlags, metadataFlags multiFlag
+	var only, exportFlags, metadataFlags, crossDirs multiFlag
+	flag.Var(&crossDirs, "cross-dir", "put the results of several tools side by side: a directory with the results of one tool's run (repeatable, at least two); the report ranks nothing")
+	crossJSON := flag.String("cross-json", "", "with -cross-dir: also write the report as JSON to this file")
 	flag.Var(&only, "only", "run only this corpus (repeatable)")
 	flag.Var(&exportFlags, "corpus-export", "evaluate this local Lafke corpus tree export for a lafke-corpus entry, as name=directory (repeatable); it must match the pin of the entry")
 	flag.Var(&metadataFlags, "corpus-metadata", "the evaluation metadata of a local export, as name=directory (repeatable); it is verified against the export and the pin, and only used to slice the results")
@@ -116,6 +118,9 @@ func run() error {
 	}
 	if *history {
 		return printHistory(*out)
+	}
+	if len(crossDirs) > 0 {
+		return crossRuns(crossDirs, *crossJSON, os.Stdout)
 	}
 	if *doRegress {
 		var code int
