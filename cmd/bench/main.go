@@ -80,19 +80,22 @@ func run() error {
 	headRef := flag.String("head", "", "compare results: the result number to compare to, or \"latest\"; give -base or -head, the other one defaults to the latest result")
 	baseDir := flag.String("base-dir", "", "compare runs: a directory with the results of the run to start from (with -head-dir)")
 	headDir := flag.String("head-dir", "", "compare runs: a directory with the results of the run to compare to (with -base-dir)")
-	list := flag.Bool("list", false, "print the corpus names as a JSON array and exit")
+	list := flag.Bool("list", false, "print the corpus names as a JSON array and exit; only the default tier unless -tier says otherwise")
+	tier := flag.String("tier", "", "which corpora run: default (no choice), extended, full or all; -only names run whatever their tier")
 	var only, exportFlags, metadataFlags multiFlag
 	flag.Var(&only, "only", "run only this corpus (repeatable)")
 	flag.Var(&exportFlags, "corpus-export", "evaluate this local Lafke corpus tree export for a lafke-corpus entry, as name=directory (repeatable); it must match the pin of the entry")
 	flag.Var(&metadataFlags, "corpus-metadata", "the evaluation metadata of a local export, as name=directory (repeatable); it is verified against the export and the pin, and only used to slice the results")
 	pinDir := flag.String("corpus-pin", "", "verify the Lafke corpus tree export in this directory, print the pin for corpora.json and exit")
+	pinMeta := flag.String("corpus-pin-metadata", "", "with -corpus-pin: the evaluation metadata of the export, verified and added to the pin")
+	pinSuite := flag.String("corpus-pin-suite", "default", "with -corpus-pin: the suite the export was generated with")
 	flag.Parse()
 
 	if *merge != "" {
 		return mergeResults(*merge)
 	}
 	if *pinDir != "" {
-		return printPin(*pinDir)
+		return printPin(*pinDir, *pinMeta, *pinSuite)
 	}
 	if *history {
 		return printHistory(*out)
@@ -110,19 +113,18 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	var names []string
-	for _, c := range cfg.Corpora {
-		names = append(names, c.Name)
+	selected, err := selectCorpora(cfg, only, *tier)
+	if err != nil {
+		return err
 	}
 	if *list {
+		names := []string{}
+		for _, c := range selected {
+			names = append(names, c.Name)
+		}
 		b, _ := json.Marshal(names)
 		fmt.Println(string(b))
 		return nil
-	}
-	for _, o := range only {
-		if !slices.Contains(names, o) {
-			return fmt.Errorf("unknown corpus %q (have %s)", o, strings.Join(names, ", "))
-		}
 	}
 	exports, err := parseExportFlags(exportFlags)
 	if err != nil {
@@ -150,12 +152,6 @@ func run() error {
 	absCache, err := filepath.Abs(*cache)
 	if err != nil {
 		return err
-	}
-	var selected []*corpus
-	for i := range cfg.Corpora {
-		if len(only) == 0 || slices.Contains(only, cfg.Corpora[i].Name) {
-			selected = append(selected, &cfg.Corpora[i])
-		}
 	}
 
 	version, err := output(*lafke, "version")

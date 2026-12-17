@@ -105,7 +105,7 @@ func TestAnExportThatMatchesThePinIsReused(t *testing.T) {
 
 func TestPrintPinIsWhatTheEntryNeeds(t *testing.T) {
 	dir := writeExport(t, basic(), nil)
-	pin, err := pinText(dir)
+	pin, err := pinText(dir, "", "default")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,4 +228,13 @@ func TestAGeneratedExportMustComeFromThePinnedRevision(t *testing.T) {
 			}
 		})
 	}
+}
+
+func writeCorpora(t *testing.T, text string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "corpora.json")
+	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

@@ -145,19 +145,25 @@ func tail(s string, n int) string {
 	return s
 }
 
-// pinText verifies the export in dir and returns the pin that names it, for corpora.json. The
-// suite is the one the default configuration uses; change it if the export was made with another.
-func pinText(dir string) (string, error) {
+// pinText verifies the export in dir, and its evaluation metadata in metaDir when there is one,
+// and returns the pin that names them, for corpora.json. The suite is the one the export was
+// generated with; the manifest does not record its name.
+func pinText(dir, metaDir, suite string) (string, error) {
 	x, err := loadExport(dir)
 	if err != nil {
 		return "", err
 	}
-	b, err := json.MarshalIndent(pinOf(x, "default"), "", "  ")
+	if metaDir != "" {
+		if err := x.attachMetadata(metaDir, nil); err != nil {
+			return "", err
+		}
+	}
+	b, err := json.MarshalIndent(pinOf(x, suite), "", "  ")
 	return string(b), err
 }
 
-func printPin(dir string) error {
-	text, err := pinText(dir)
+func printPin(dir, metaDir, suite string) error {
+	text, err := pinText(dir, metaDir, suite)
 	if err != nil {
 		return err
 	}

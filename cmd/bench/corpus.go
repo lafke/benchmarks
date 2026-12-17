@@ -4,7 +4,46 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 )
+
+// tiers are the values of an entry's tier. The empty tier is the default one.
+var tiers = []string{"", "default", "extended", "full"}
+
+const tierAll = "all"
+
+// selectCorpora picks what runs. Names given with -only run whatever their tier, unless a tier
+// is chosen too, which then has to hold them. With neither, the default tier runs, which is what
+// the entries of corpora.json ran before tiers existed.
+func selectCorpora(cfg *corporaFile, only []string, tier string) ([]*corpus, error) {
+	if tier != "" && tier != tierAll && !slices.Contains(tiers[1:], tier) {
+		return nil, fmt.Errorf("unknown tier %q (have %s, %s)", tier, strings.Join(tiers[1:], ", "), tierAll)
+	}
+	var names []string
+	for _, c := range cfg.Corpora {
+		names = append(names, c.Name)
+	}
+	for _, o := range only {
+		if !slices.Contains(names, o) {
+			return nil, fmt.Errorf("unknown corpus %q (have %s)", o, strings.Join(names, ", "))
+		}
+	}
+	var out []*corpus
+	for i := range cfg.Corpora {
+		c := &cfg.Corpora[i]
+		inTier := tier == tierAll || (tier == "" && (c.Tier == "" || c.Tier == "default")) ||
+			(tier != "" && tier != tierAll && (c.Tier == tier || (tier == "default" && c.Tier == "")))
+		switch {
+		case len(only) > 0 && !slices.Contains(only, c.Name):
+		case len(only) > 0 && tier != "" && !inTier:
+			return nil, fmt.Errorf("corpus %q is not in the tier %q", c.Name, tier)
+		case len(only) > 0 || inTier:
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
 
 // corpus is one entry of corpora.json. Which fields apply depends on Kind.
 type corpus struct {
@@ -15,6 +54,9 @@ type corpus struct {
 	Path    string   `json:"path,omitempty"`
 	Sparse  []string `json:"sparse,omitempty"`
 	Command []string `json:"command"`
+	// Tier says when an entry runs: "default" (or empty) with no choice, "extended" for the suites by
+	// purpose and language, which a workflow starts on request, and "full" for the large ones.
+	Tier string `json:"tier,omitempty"`
 	// Timing overrides whether wall time and memory are measured. The default is true for a
 	// corpus that analyzes one tree, and false for a corpus made of many units.
 	Timing *bool `json:"timing,omitempty"`
@@ -49,6 +91,9 @@ func loadCorpora(path string) (*corporaFile, error) {
 			return nil, fmt.Errorf("%s: duplicate corpus %q", path, c.Name)
 		}
 		seen[c.Name] = true
+		if !slices.Contains(tiers, c.Tier) {
+			return nil, fmt.Errorf("%s: corpus %q has unknown tier %q (have %s)", path, c.Name, c.Tier, strings.Join(tiers[1:], ", "))
+		}
 		if _, ok := suites[c.Kind]; !ok {
 			return nil, fmt.Errorf("%s: corpus %q has unknown kind %q", path, c.Name, c.Kind)
 		}
