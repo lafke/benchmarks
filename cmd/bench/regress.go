@@ -512,6 +512,10 @@ func (r *regressReport) markdown() string {
 		case len(c.Violations) > 0:
 			result = "regression"
 		}
+		if len(c.NotComparable) > 0 {
+			fmt.Fprintf(&s, "| `%s` | – | – | – | – | – | – | – | – | %s |\n", c.Name, result)
+			continue
+		}
 		fmt.Fprintf(&s, "| `%s` | %d | %d | %d | %d | %d | %d | %s → %s (%s pp) | %s → %s (%s pp) | %s |\n", c.Name, c.Compared,
 			len(c.NewFN), len(c.NewFP), len(c.FixedFN), len(c.FixedFP), len(c.AnalysisLost),
 			pct(c.BaseRecall), pct(c.HeadRecall), signed(0-c.RecallDropPP, "%.2f"),

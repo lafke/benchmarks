@@ -362,4 +362,8 @@ func TestRegressRefusesResultsOfOtherCases(t *testing.T) {
 	if err != nil || code != exitUnusable || !strings.Contains(out.String(), "Not comparable") {
 		t.Fatalf("code %d, %v\n%s", code, err, out.String())
 	}
+	// Counts of cases that were not matched say nothing, so the table does not show them.
+	if !strings.Contains(out.String(), "| `lc` | – | – | – | – | – | – | – | – | not comparable |") {
+		t.Fatalf("the table shows numbers for results that cannot be compared:\n%s", out.String())
+	}
 }
