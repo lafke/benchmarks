@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,6 +95,38 @@ func TestSlicesCSV(t *testing.T) {
 		}
 		if r[1] == "language" && r[2] == "python" && r[3] != "6" {
 			t.Fatalf("the python slice has %s cases: %v", r[3], r)
+		}
+	}
+}
+
+// The same input gives the same result: nothing in the report depends on the order the cases were
+// analyzed in or on the time of the run, apart from the time and memory that were measured.
+func TestTheSameInputGivesTheSameResult(t *testing.T) {
+	specs := []spec{
+		{tcase{id: id(1), status: "vulnerable", pair: "p", framework: "django"}, flagged()},
+		{tcase{id: id(2), status: "safe", pair: "p", framework: "django"}, clean()},
+		{tcase{id: id(3), status: "vulnerable", pair: "q"}, timeout()},
+		{tcase{id: id(4), status: "unknown"}, clean()},
+	}
+	var first []byte
+	for i := 0; i < 3; i++ {
+		acc, rep := runSpecs(t, specs)
+		rep.Perf = nil
+		b, err := json.Marshal(struct {
+			A *accuracy
+			R *corpusReport
+			C []caseRecord
+			D []discrepancy
+		}{acc, rep, rep.caseRecords(), rep.discrepancies()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = b
+			continue
+		}
+		if string(b) != string(first) {
+			t.Fatalf("run %d differs from the first:\n%s\n%s", i, b, first)
 		}
 	}
 }
