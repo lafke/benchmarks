@@ -405,6 +405,57 @@ Whether Semgrep and CodeQL run is a property of the machine: a tool that is not 
 that says so, and nothing is reported for it. The CodeQL adapter is tested against a fake tool and a
 SARIF sample, not against a real CodeQL, so treat it as unverified until it has run in your environment.
 
+### Licenses and terms of the other tools
+
+Read on 2026-12-17 from the sources named here. This is a reading of the texts for the use this
+program makes of the tools, not legal advice; read them again before you depend on it.
+
+| Component | Terms | Source |
+| --- | --- | --- |
+| Semgrep (the program) | LGPL-2.1 | `LICENSE` of [semgrep/semgrep](https://github.com/semgrep/semgrep) at tag `v1.189.0` |
+| Semgrep rules | Semgrep Rules License v1.0. The `LICENSE` of the pinned commit is one line that points to the terms | [semgrep.dev/legal/rules-license](https://semgrep.dev/legal/rules-license); `LICENSE` of [semgrep/semgrep-rules](https://github.com/semgrep/semgrep-rules) at `bcee624f7732fd29d7fea9a3256a4aa9d3a9bbe3` |
+| CodeQL CLI and bundle | GitHub CodeQL Terms and Conditions | `LICENSE.md` of [github/codeql-cli-binaries](https://github.com/github/codeql-cli-binaries/blob/main/LICENSE.md), last changed in commit `c9e1ebc8d88ba207ca596a120fbae1cecd3c47f5` (2026-02-02) |
+
+**Semgrep rules.** The license grants a non-exclusive, non-transferable right to use the rules "only
+for your own internal business purposes", and does not allow you to distribute them or to make them
+available to others as a service. Notices must stay, and modified copies must say they are modified.
+This program never copies the rules into this repository: they are fetched at the commit in
+`tools.json` when a run starts, into the cache, and a result holds the id of a rule that fired, not
+the rule. The text does not say whether running them in a public workflow and publishing the results
+is an internal business purpose. That is not decided here. Decide it before you publish a
+cross-tool result, or point `tools.json` at rules you may use that way.
+
+**CodeQL.** The terms allow academic research, a demonstration of the software, and analysis of a
+codebase released under an OSI-approved license; creating databases for or during automated analysis
+or CI is allowed only for such a codebase hosted and maintained on GitHub.com, or under a paid GitHub
+Advanced Security license. They forbid sharing, publishing or distributing the software. The cases of
+the Lafke corpus carry the license of their export (`Apache-2.0` in the configuration of the pinned
+exports), but a generated export is not hosted on GitHub.com, so the text does not settle whether the
+CodeQL job of the cross-tool workflow, which creates databases in CI, is covered. That is not decided
+here either. The job runs only when a bundle tag is given, the bundle is downloaded from its release
+and used in the job, and no workflow uploads it as an artifact or caches it. Do not start it before you
+have checked the terms for your use.
+
+**What the CodeQL adapter needs and cannot do.** It is tested against a fake tool and a SARIF sample;
+it has never run against CodeQL, so everything below is from the documentation
+([preparing your code for CodeQL analysis](https://docs.github.com/en/code-security/tutorials/customize-code-scanning/prepare-code-for-analysis),
+[build modes](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/manage-your-configuration/codeql-for-compiled-languages))
+and the code, and is unverified.
+
+- It needs a CodeQL bundle, which holds the CLI and the query packs of one release, on `PATH` or named
+  in the tools file. Without the packs the default suite (`codeql/<language>-queries:codeql-suites/<language>-security-extended.qls`)
+  has to be downloaded.
+- It creates one database per case (`database create --language --source-root --threads=1 --overwrite`)
+  and runs `database analyze --format=sarif-latest` on it, so every case pays for an extraction.
+- Build mode `none` is used for Java and C#, where the documentation lists it. CodeQL does not analyze
+  Kotlin in that mode (it warns and skips it), so the adapter reports Kotlin as unsupported instead of
+  scoring an empty report as a finished analysis.
+- Go has no build mode `none` in the documentation: its autobuilder runs, so the Go toolchain is
+  needed, and so is network access if a case has dependencies. Python needs Python 3, JavaScript and
+  TypeScript need Node.js 14 or later, Ruby needs nothing more.
+- PHP and the infrastructure-as-code fixtures have no CodeQL extractor and are unsupported.
+- A tool notification of level `error` counts as an analysis that did not finish.
+
 ## Regression check
 
 `-regress` checks a result against an earlier one, case by case. A regression is a case that was right
@@ -422,7 +473,8 @@ findings). It lists the new false negatives and false positives, the cases that 
 whose analysis no longer finishes, and the slices (language, CWE, framework and the others) where the
 recall fell or the false-positive rate rose, and it compares time and memory. The exit code is 0 when no
 threshold was crossed, 1 when one was and 2 when the results cannot be compared: other content or other
-conditions, other cases, no per-case records, or an unreadable file. The report goes to standard output,
+conditions, other cases, no per-case records, or an unreadable file. `go run` turns every status but 0
+into 1, so build the program (`go build -o bench ./cmd/bench`) to tell 1 from 2; the workflow does. The report goes to standard output,
 to the job summary when there is one, and as JSON with `-regress-json`.
 
 [`regression-thresholds.json`](regression-thresholds.json) is the file the workflow uses; the defaults
