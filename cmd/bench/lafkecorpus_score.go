@@ -172,6 +172,9 @@ type corpusReport struct {
 	Export *exportInfo `json:"export"`
 	// DiscrepanciesFile names the file of discrepancy records written next to the result.
 	DiscrepanciesFile string `json:"discrepancies_file,omitempty"`
+	// CasesFile names the file with the verdict of every case, written next to the result. A
+	// regression check compares two of them; see regress.go.
+	CasesFile string `json:"cases_file,omitempty"`
 
 	// SafeUnscored is the number of safe cases without a finished analysis and without a
 	// finding: not true negatives, not false positives.

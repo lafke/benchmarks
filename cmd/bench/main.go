@@ -97,6 +97,9 @@ func run() error {
 	flag.Var(&only, "only", "run only this corpus (repeatable)")
 	flag.Var(&exportFlags, "corpus-export", "evaluate this local Lafke corpus tree export for a lafke-corpus entry, as name=directory (repeatable); it must match the pin of the entry")
 	flag.Var(&metadataFlags, "corpus-metadata", "the evaluation metadata of a local export, as name=directory (repeatable); it is verified against the export and the pin, and only used to slice the results")
+	doRegress := flag.Bool("regress", false, "with -base and -head, or -base-dir and -head-dir: check the second result for regressions against the first, case by case; exit 0 if none, 1 if a threshold was crossed, 2 if the results cannot be compared")
+	thresholdsFile := flag.String("thresholds", "", "with -regress: a JSON file of thresholds over the strict defaults (see the README)")
+	regressJSON := flag.String("regress-json", "", "with -regress: also write the comparison as JSON to this file")
 	pinDir := flag.String("corpus-pin", "", "verify the Lafke corpus tree export in this directory, print the pin for corpora.json and exit")
 	pinMeta := flag.String("corpus-pin-metadata", "", "with -corpus-pin: the evaluation metadata of the export, verified and added to the pin")
 	pinSuite := flag.String("corpus-pin-suite", "default", "with -corpus-pin: the suite the export was generated with")
@@ -110,6 +113,27 @@ func run() error {
 	}
 	if *history {
 		return printHistory(*out)
+	}
+	if *doRegress {
+		var code int
+		var err error
+		switch {
+		case *baseDir != "" || *headDir != "":
+			if *baseDir == "" || *headDir == "" {
+				err = fmt.Errorf("-base-dir and -head-dir go together")
+				code = exitUnusable
+			} else {
+				code, err = regressRuns(*baseDir, *headDir, *thresholdsFile, *regressJSON, os.Stdout)
+			}
+		case *baseRef != "" || *headRef != "":
+			code, err = regressResults(*out, *baseRef, *headRef, *thresholdsFile, *regressJSON, os.Stdout)
+		default:
+			err, code = fmt.Errorf("-regress needs -base and -head, or -base-dir and -head-dir"), exitUnusable
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "bench:", err)
+		}
+		os.Exit(code)
 	}
 	if *baseDir != "" || *headDir != "" {
 		if *baseDir == "" || *headDir == "" {
@@ -263,6 +287,10 @@ func run() error {
 			// Next to the result, not in it: the records name every case that went wrong.
 			rep.DiscrepanciesFile = name + "." + c.Name + ".discrepancies.jsonl"
 			if err := writeDiscrepanciesFile(filepath.Join(*out, rep.DiscrepanciesFile), rep); err != nil {
+				return fmt.Errorf("%s: %w", c.Name, err)
+			}
+			rep.CasesFile = name + "." + c.Name + ".cases.jsonl"
+			if err := writeCasesFile(filepath.Join(*out, rep.CasesFile), rep.caseRecords()); err != nil {
 				return fmt.Errorf("%s: %w", c.Name, err)
 			}
 		}
