@@ -687,3 +687,7 @@ The runner checks the installed and staged bytes again before publishing.
 The result keeps recognized CLI version lines and installed version labels.
 Unrecognized tool errors and non-relative finding paths are redacted before
 writing diagnostics. Location matching still uses the original file name.
+
+Cached Git inputs must have the requested sparse mode and directory selection,
+a local Git directory, the pinned HEAD and a clean worktree. A changed selection
+can otherwise omit analysis roots while Git still reports a clean checkout.

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -40,9 +42,28 @@ func (e *env) fetchRepo(dest, repo, rev string, sparse []string) error {
 	if err := e.publish(dest, func(tmp string) error { return checkout(tmp, repo, rev, sparse) }); err != nil {
 		return err
 	}
+	info, err := os.Lstat(filepath.Join(dest, ".git"))
+	if err != nil || !info.IsDir() {
+		return fmt.Errorf("cached checkout lacks a local git directory")
+	}
 	head, err := git(dest, "rev-parse", "HEAD")
 	if err != nil || head != rev {
 		return fmt.Errorf("cached checkout does not match %s", rev)
+	}
+	enabled, err := git(dest, "config", "--type=bool", "--default=false", "--get", "core.sparseCheckout")
+	if err != nil || (enabled == "true") != (len(sparse) > 0) {
+		return fmt.Errorf("cached checkout has the wrong sparse mode")
+	}
+	if len(sparse) > 0 {
+		paths, err := git(dest, "-c", "core.quotePath=false", "sparse-checkout", "list")
+		want := slices.Clone(sparse)
+		for i, p := range want {
+			want[i] = filepath.ToSlash(filepath.Clean(p))
+		}
+		slices.Sort(want)
+		if err != nil || paths != strings.Join(slices.Compact(want), "\n") {
+			return fmt.Errorf("cached checkout has the wrong sparse selection")
+		}
 	}
 	status, err := git(dest, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--ignored")
 	if err != nil || status != "" {
