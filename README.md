@@ -630,3 +630,23 @@ details (including kernel), Go version, jobs and run count. Missing machine deta
 or mixed measurement environments suppress comparisons with a warning. The address
 space limit is also a scoring condition. Host load and background work remain
 uncontrolled. Never interpret accuracy pool timings as sequential measurements.
+
+### Source coverage and research integration
+
+When `lafke sast --help` advertises `--analysis-output`, accuracy runs request the
+separate JSON analysis report. Sequential timing runs keep their original arguments.
+`run.analysis_output` records the capability. Unit diagnostics retain status, file
+and progress counts, unresolved import, export and call counts, solver gaps and
+truncation. Raw reports can contain source and paths and are deleted after reading.
+Legacy and unavailable reports supply no coverage evidence. Partial and stopped
+analyses appear in diagnostics even without a marker finding. The historical
+`analysis_incomplete` count and scoring use only marker findings. File counts in
+`source_coverage` are separate and cannot be added to that count. Compare analysis pool costs only with the same instrumentation.
+
+Case completion and file status do not measure semantic coverage. A future research
+export needs a versioned schema, build digest, input digest, configuration and opaque
+unit ID to join it to the same analysis. Report lowered function count, functions with
+gaps and occurrence counts by stable limitation name. Categories overlap. Report SSA
+projection completeness and unknown memory effects separately. Missing data is unknown.
+This requires a producer in the engine and a separate CLI export or research adapter.
+The current runner never infers these counts from ordinary scan results.

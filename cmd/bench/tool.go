@@ -117,6 +117,7 @@ func toolVersion(exe string, args ...string) (string, error) {
 // ---- lafke ----
 
 type lafkeAdapter struct {
+	scratch string
 	exe     string
 	command []string // the corpus entry's command, such as "sast"
 }
@@ -139,9 +140,23 @@ func (a *lafkeAdapter) Analyze(ctx context.Context, in toolInput) (toolOutput, e
 		d := diagnostic{Kind: "missing_target"}
 		return toolOutput{Stats: runStats{diag: d}}, d.failure()
 	}
+	detail := ""
+	if a.scratch != "" && len(a.command) > 0 && a.command[0] == "sast" {
+		f, err := os.CreateTemp(a.scratch, "analysis-*")
+		if err != nil {
+			return toolOutput{Stats: runStats{diag: diagnostic{Coverage: &sourceCoverage{Status: "unavailable"}}}}, errors.New("cannot create analysis output")
+		}
+		detail = f.Name()
+		f.Close()
+		defer os.Remove(detail)
+		args = append(args, "--analysis-output", detail)
+	}
 	st, report, err := measureStats(a.exe, args, true, true, timeout)
 	out := toolOutput{Stats: st}
 	d := &out.Stats.diag
+	if detail != "" {
+		d.Coverage = readCoverage(detail)
+	}
 	switch {
 	case errors.Is(err, errTimeout):
 		d.Kind = "timeout"
@@ -154,10 +169,13 @@ func (a *lafkeAdapter) Analyze(ctx context.Context, in toolInput) (toolOutput, e
 		d.Kind = "invalid_json"
 	default:
 		out.Findings, out.Incomplete, err = parseFindings(report, in.Prefix)
+		// File coverage and marker findings count different things. Only the
+		// markers enter the historical scoring rules.
+		c := d.Coverage
 		switch {
 		case err != nil:
 			d.Kind = "invalid_report"
-		case out.Incomplete > 0:
+		case out.Incomplete > 0 || c != nil && (c.Status == "partial" || c.Status == "stopped"):
 			d.Kind = "incomplete"
 			d.Incomplete = out.Incomplete
 			return out, nil

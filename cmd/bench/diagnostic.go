@@ -9,11 +9,12 @@ import (
 )
 
 type diagnostic struct {
-	Kind        string `json:"kind"`
-	Exit        *int   `json:"exit_code,omitempty"`
-	Stderr      string `json:"stderr,omitempty"`
-	StderrBytes int    `json:"stderr_bytes,omitempty"`
-	Incomplete  int    `json:"incomplete,omitempty"`
+	Coverage    *sourceCoverage `json:"source_coverage,omitempty"`
+	Kind        string          `json:"kind"`
+	Exit        *int            `json:"exit_code,omitempty"`
+	Stderr      string          `json:"stderr,omitempty"`
+	StderrBytes int             `json:"stderr_bytes,omitempty"`
+	Incomplete  int             `json:"incomplete,omitempty"`
 }
 
 // Preserve only known phrases. Arbitrary tool text may contain source or credentials.

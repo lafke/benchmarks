@@ -63,6 +63,7 @@ type benchInfo struct {
 
 // runInfo is the evaluation setting of a run, as far as it is not the environment or a corpus.
 type runInfo struct {
+	AnalysisOutput     bool        `json:"analysis_output,omitempty"`
 	MemoryLimit        int         `json:"memory_limit_mib"`
 	Tool               toolInfo    `json:"tool"`
 	Benchmark          benchInfo   `json:"benchmark"`

@@ -260,6 +260,7 @@ func run() error {
 		}
 		return err
 	}
+	var scratch string
 	var adapter toolAdapter // for the tools other than lafke
 	if *toolName == "lafke" {
 		*lafke, err = exec.LookPath(*lafke)
@@ -275,6 +276,10 @@ func run() error {
 			return startupError("engine_status_failed", err)
 		}
 		env0.Lafke, env0.Engine = version, publicStatus(engine)
+		if help, err := output(*lafke, "sast", "--help"); err == nil && strings.Contains(help, "--analysis-output") {
+			scratch = e.work
+			run0.AnalysisOutput = true
+		}
 		toolInfo0 = parseToolInfo("lafke", version, engine)
 		toolInfo0.EngineSHA256 = engineDigest(engine)
 		if err := toolInfo0.identify(*lafke, *engineRev); err != nil {
@@ -341,7 +346,7 @@ func run() error {
 		if adapter != nil {
 			r, err = analyzeUnit(adapter, c, u, *unitTimeout, tolerant)
 		} else {
-			r, err = analyze(*lafke, c, u, *unitTimeout, tolerant)
+			r, err = analyzeUnit(&lafkeAdapter{exe: *lafke, command: c.Command, scratch: scratch}, c, u, *unitTimeout, tolerant)
 		}
 		if err != nil {
 			if save := failureRecord(*out, run0, c.Name, u.Name, r.diag); save != nil {
@@ -376,7 +381,7 @@ func run() error {
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
 		for key, r := range results[i] {
-			if r.diag.Kind != "" || r.diag.StderrBytes > 0 {
+			if r.diag.Kind != "" || r.diag.StderrBytes > 0 || r.diag.Coverage != nil {
 				if cr.Diagnostics == nil {
 					cr.Diagnostics = map[string]diagnostic{}
 				}
