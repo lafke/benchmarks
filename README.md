@@ -202,9 +202,8 @@ that report the line of the source instead of the sink; an exact match is the de
 | safe | FP | TN, only if the analysis finished. A finding elsewhere, or of another weakness, is not a false positive: "safe" means the weakness is absent at the evaluated locations. |
 | unknown | counted apart | counted apart. It is never a TN or an FP, and never treated as safe. |
 
-A failed analysis is never a normal TN. The analysis of a case has one of four states: complete,
-not fully analyzed (a `sast:analysis-incomplete` finding), timed out, or failed (`lafke` exited with an
-error, or its report was not readable). A vulnerable case in any state but complete that has no matching
+A failed analysis is never a normal TN. A case can be complete, incomplete, timed out,
+failed or unsupported. See [source coverage](#source-coverage-and-research-integration). A vulnerable case in any state but complete that has no matching
 finding is a FN. A safe case in one of them with no matching finding is neither a TN nor an FP: it is
 counted as unscored and shown by itself. Unlike the other corpora, a failure of one case does not stop
 the run.
@@ -314,7 +313,7 @@ of the run, labeled or not, by what happened to it:
 
 - **unsupported**: the tool was not run, because it does not read the language or format. It is a gap in
   the tool, not a result for the case;
-- **complete**, **not fully analyzed** (`sast:analysis-incomplete` for Lafke, a notification of level
+- **complete**, **not fully analyzed** (a marker or incomplete source report for Lafke, a notification of level
   error for CodeQL, an entry of `errors` for Semgrep), **timed out** and **failed**;
 - **out of scope**: the label is `unknown`. It is analyzed like the others and left out of every score.
 
@@ -652,13 +651,41 @@ uncontrolled. Never interpret accuracy pool timings as sequential measurements.
 
 When `lafke sast --help` advertises `--analysis-output`, accuracy runs request the
 separate JSON analysis report. Sequential timing runs keep their original arguments.
-`run.analysis_output` records the capability. Unit diagnostics retain status, file
-and progress counts, unresolved import, export and call counts, solver gaps and
-truncation. Raw reports can contain source and paths and are deleted after reading.
-Legacy and unavailable reports supply no coverage evidence. Partial and stopped
-analyses appear in diagnostics even without a marker finding. The historical
-`analysis_incomplete` count and scoring use only marker findings. File counts in
-`source_coverage` are separate and cannot be added to that count. Compare analysis pool costs only with the same instrumentation.
+`run.analysis_output` records the capability. Under each unit's diagnostic,
+`source_coverage` retains the engine `status`, the CLI `outcome` when present,
+`stop_stage`, `stop_reason` and the work kind in `work_budget` when applicable.
+Only recognized values and counts survive. Unknown values become `unknown` or
+`unavailable`. Raw reports may contain source and paths and are deleted after reading.
+File and progress counts, unresolved imports, exports and calls, solver gaps and
+truncation describe coverage. Ignore counters for legacy, failed or unavailable
+reports and when `counts_unavailable` is true.
+
+The CLI reports source analysis before the final report. The diagnostic keeps
+`exit_code`, `kind` and sanitized stderr separately. Case records use `analysis`
+for the runner's state and `outcome` for the scored verdict.
+
+| CLI source outcome | Case analysis with a usable report |
+|---|---|
+| `complete` | `ok` unless a marker, status, stop or invalid coverage contradicts completion |
+| `partial`, `incomplete`, `cancelled`, `unknown` | `incomplete` |
+| `timeout` | `timeout` even if the process returned a report |
+| `failed` | `error` |
+| Absent on older versions | Use available status, markers and process evidence. A CLI without the flag uses the original report alone. |
+
+A process timeout or failure takes precedence. A requested but unreadable detail
+report cannot establish completion. Unsupported units remain `unsupported`.
+Only a completed, unflagged safe case counts as TN. Other unflagged safe cases
+are `safe-unscored` and remain labeled. For external suites this applies to the
+whole unit, since the runner cannot locate the affected cases from counts alone.
+A partial unit may therefore lose many TNs even when its detections are unchanged.
+The historical `analysis_incomplete` count includes only `sast:analysis-incomplete`
+markers. Never add file counts to it.
+
+Compare case IDs, labels, input revisions and digests, scoring and limits before
+interpreting a change. Check both tool digests and the runner revision. Older
+runners could count safe cases in partial units as TN. The regression thresholds
+still apply, but a change of completion evidence or runner can affect coverage
+independently of detections. Compare pool costs only with the same instrumentation.
 
 Case completion and file status do not measure semantic coverage. A future research
 export needs a versioned schema, build digest, input digest, configuration and opaque

@@ -3,17 +3,15 @@ package main
 import "fmt"
 
 func (t *tally) record(id, category string, real, hit, off bool, r *unitResult) {
-	t.add(category, real, hit)
 	rec := caseRecord{Case: id, Analysis: analysisOK, Flagged: hit, Status: "safe", Outcome: outcomeTN}
 	if r != nil {
-		switch {
-		case r.timedOut:
-			rec.Analysis = analysisTimeout
-		case r.failed != "":
-			rec.Analysis = analysisError
-		case r.incomplete > 0:
-			rec.Analysis = analysisIncomplete
-		}
+		rec.Analysis = r.analysisState()
+	}
+	if !real && !hit && rec.Analysis != analysisOK {
+		rec.Outcome = outcomeUnscored
+		t.acc.Labeled++
+	} else {
+		t.add(category, real, hit)
 	}
 	if real {
 		rec.Status = "vulnerable"

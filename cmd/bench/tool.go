@@ -163,19 +163,20 @@ func (a *lafkeAdapter) Analyze(ctx context.Context, in toolInput) (toolOutput, e
 		return out, err
 	case err != nil:
 		d.Kind = "execution_failed"
+	case d.Coverage.analysisState() == analysisError:
+		d.Kind = "execution_failed"
 	case len(bytes.TrimSpace(report)) == 0:
 		d.Kind = "empty_stdout"
 	case !json.Valid(report):
 		d.Kind = "invalid_json"
 	default:
 		out.Findings, out.Incomplete, err = parseFindings(report, in.Prefix)
-		// File coverage and marker findings count different things. Only the
-		// markers enter the historical scoring rules.
+		// Keep the historical marker count independent of the CLI outcome.
 		c := d.Coverage
 		switch {
 		case err != nil:
 			d.Kind = "invalid_report"
-		case out.Incomplete > 0 || c != nil && (c.Status == "partial" || c.Status == "stopped"):
+		case out.Incomplete > 0 || c.analysisState() != analysisOK && c.Status != "unavailable":
 			d.Kind = "incomplete"
 			d.Incomplete = out.Incomplete
 			return out, nil

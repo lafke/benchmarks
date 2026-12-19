@@ -78,16 +78,12 @@ func cweNumber(s string) int {
 
 // judge decides one case from what lafke reported for it.
 func judge(g cweGroups, cs *exportedCase, r *unitResult) *caseVerdict {
-	v := &caseVerdict{Case: cs, Analysis: analysisOK, IncompleteFindings: r.incomplete}
-	switch {
-	case r.unsupported != "":
-		v.Analysis, v.Error = analysisUnsupported, r.unsupported
-	case r.timedOut:
-		v.Analysis = analysisTimeout
-	case r.failed != "":
-		v.Analysis, v.Error = analysisError, r.failed
-	case r.incomplete > 0:
-		v.Analysis = analysisIncomplete
+	v := &caseVerdict{Case: cs, Analysis: r.analysisState(), IncompleteFindings: r.incomplete}
+	switch v.Analysis {
+	case analysisUnsupported:
+		v.Error = r.unsupported
+	case analysisError:
+		v.Error = r.failed
 	}
 	expected := cweNumber(cs.CWE)
 	for _, f := range r.findings {
