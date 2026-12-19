@@ -675,3 +675,11 @@ because selecting the last file could hide a regression.
 `engine_revision_source: declared` marks a builder-supplied commit. The CLI
 revision source is `go_build_info` or `version_output`. A missing source is
 unknown. A digest verifies bytes against a pin and cannot prove their source revision.
+
+The runner checks the CLI pin before invocation. It stages verified private
+copies of both executables and sets `LAFKE_ENGINE` for the measured CLI. Use a
+cache on an executable filesystem and a standalone CLI that honors this override.
+Without an explicit `LAFKE_ENGINE`, discovery uses the original CLI's engine
+status, which can execute an installed engine to learn its version. Set an
+absolute `LAFKE_ENGINE` path to check an engine pin before this first invocation.
+The runner checks the installed and staged bytes again before publishing.

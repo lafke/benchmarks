@@ -260,20 +260,59 @@ func run() error {
 		}
 		return err
 	}
-	var scratch string
+	var scratch, originalCLI, originalStatus string
 	var adapter toolAdapter // for the tools other than lafke
 	if *toolName == "lafke" {
 		*lafke, err = exec.LookPath(*lafke)
 		if err != nil {
 			return startupError("cli_missing", err)
 		}
+		originalCLI = *lafke
+		cliDigest := fileDigest(originalCLI)
+		if cliDigest == "" || *cliSHA != "" && *cliSHA != cliDigest {
+			return startupError("binary_mismatch", fmt.Errorf("CLI digest missing or different from pin"))
+		}
+		*lafke, err = snapshotExecutable(filepath.Join(e.work, "cli"), originalCLI, cliDigest)
+		if err != nil {
+			return startupError("binary_mismatch", err)
+		}
 		version, err := output(*lafke, "version")
 		if err != nil {
 			return startupError("cli_failed", err)
 		}
+		// Discovery must respect a bundled engine next to the original CLI.
+		enginePath := os.Getenv("LAFKE_ENGINE")
+		if enginePath == "" {
+			originalStatus, err = output(originalCLI, "engine", "status")
+			if err != nil {
+				return startupError("engine_status_failed", err)
+			}
+			enginePath = statusPath(originalStatus)
+		} else {
+			originalStatus = "engine: " + enginePath + " (local)"
+		}
+		engineHash := fileDigest(enginePath)
+		if engineHash == "" {
+			return startupError("engine_missing", fmt.Errorf("cannot identify engine binary"))
+		}
+		if *engineSHA != "" && *engineSHA != engineHash {
+			return startupError("binary_mismatch", fmt.Errorf("engine digest differs from pin"))
+		}
+		stagedEngine, err := snapshotExecutable(filepath.Join(e.work, "engine"), enginePath, engineHash)
+		if err != nil {
+			return startupError("binary_mismatch", err)
+		}
+		restore, err := pinEngine(stagedEngine)
+		if err != nil {
+			return err
+		}
+		defer restore()
 		engine, err := output(*lafke, "engine", "status")
 		if err != nil {
 			return startupError("engine_status_failed", err)
+		}
+		if statusPath(engine) != stagedEngine {
+			return startupError("binary_mismatch", fmt.Errorf("CLI did not select the staged engine"))
 		}
 		env0.Lafke, env0.Engine = version, publicStatus(engine)
 		if help, err := output(*lafke, "sast", "--help"); err == nil && strings.Contains(help, "--analysis-output") {
@@ -286,11 +325,8 @@ func run() error {
 			return err
 		}
 		run0.Tool = toolInfo0
-		if *cliSHA != "" && *cliSHA != toolInfo0.CLIHash || *engineSHA != "" && *engineSHA != toolInfo0.EngineSHA256 {
-			return startupError("binary_mismatch", fmt.Errorf("binary digest differs from requested SHA-256"))
-		}
-		if toolInfo0.EngineSHA256 == "" {
-			return startupError("engine_missing", fmt.Errorf("cannot identify engine binary"))
+		if toolInfo0.CLIHash != cliDigest || toolInfo0.EngineSHA256 != engineHash {
+			return startupError("binary_mismatch", fmt.Errorf("staged binary changed"))
 		}
 	} else if adapter, toolInfo0, err = setupTool(*toolName, tools, e, nil); err != nil {
 		return err
@@ -470,6 +506,9 @@ func run() error {
 		status, err := output(*lafke, "engine", "status")
 		if err != nil {
 			return startupError("engine_status_failed", err)
+		}
+		if err := toolInfo0.verify(originalCLI, originalStatus); err != nil {
+			return startupError("binary_mismatch", err)
 		}
 		if err := toolInfo0.verify(*lafke, status); err != nil {
 			return startupError("binary_mismatch", err)
