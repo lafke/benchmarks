@@ -37,12 +37,20 @@ func retry(f func() error) error {
 func (e *env) fetchRepo(dest, repo, rev string, sparse []string) error {
 	e.sem <- struct{}{}
 	defer func() { <-e.sem }()
-	if head, err := git(dest, "rev-parse", "HEAD"); err == nil && head == rev {
-		if len(sparse) > 0 {
-			_, err = git(dest, append([]string{"sparse-checkout", "set"}, sparse...)...)
-		}
+	if err := e.publish(dest, func(tmp string) error { return checkout(tmp, repo, rev, sparse) }); err != nil {
 		return err
 	}
+	head, err := git(dest, "rev-parse", "HEAD")
+	if err != nil || head != rev {
+		return fmt.Errorf("cached checkout does not match %s", rev)
+	}
+	status, err := git(dest, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--ignored")
+	if err != nil || status != "" {
+		return fmt.Errorf("cached checkout is dirty or unreadable")
+	}
+	return nil
+}
+func checkout(dest, repo, rev string, sparse []string) error {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}

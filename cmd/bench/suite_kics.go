@@ -53,7 +53,7 @@ var kicsStaged = map[string]string{
 }
 
 func (kicsSuite) prepare(e *env, c *corpus) ([]unit, error) {
-	dest := filepath.Join(e.cache, c.Name)
+	dest := e.repoDir(c)
 	if err := e.fetchRepo(dest, c.Repo, c.Rev, c.Sparse); err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (kicsSuite) prepare(e *env, c *corpus) ([]unit, error) {
 	if err != nil {
 		return nil, err
 	}
-	stage := filepath.Join(e.cache, c.Name+"-stage")
+	stage := e.stageDir(c.Name)
 	if err := os.RemoveAll(stage); err != nil {
 		return nil, err
 	}

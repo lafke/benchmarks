@@ -220,6 +220,11 @@ func run() error {
 		}
 	}
 	e := &env{cache: absCache, groups: newCWEGroups(cfg.CWEGroups), sem: make(chan struct{}, *jobs), exports: exports, metadata: metadata}
+	cleanup, err := e.startRun()
+	if err != nil {
+		return err
+	}
+	defer cleanup()
 	env0 := describeEnvironment()
 	var toolInfo0 toolInfo
 	var adapter toolAdapter // for the tools other than lafke
@@ -309,7 +314,7 @@ func run() error {
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		return err
 	}
-	name := time.Now().UTC().Format("20060102T150405Z")
+	name := time.Now().UTC().Format("20060102T150405.000000000Z")
 	if len(only) == 1 {
 		name = only[0] + "-" + name
 	}

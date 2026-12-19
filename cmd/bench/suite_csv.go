@@ -78,7 +78,7 @@ type labels struct {
 }
 
 func (owaspSuite) prepare(e *env, c *corpus) ([]unit, error) {
-	dest := filepath.Join(e.cache, c.Name)
+	dest := e.repoDir(c)
 	if err := e.fetchRepo(dest, c.Repo, c.Rev, c.Sparse); err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (owaspSuite) score(e *env, c *corpus, units []unit, res map[string]*unitRes
 	if c.Labels == nil {
 		return nil, fmt.Errorf("labels are missing")
 	}
-	root := filepath.Join(e.cache, c.Name)
+	root := e.repoDir(c)
 	rows, err := readLabelCSV(filepath.Join(root, c.Labels.File))
 	if err != nil {
 		return nil, err
@@ -122,7 +122,7 @@ type cweCSVSuite struct{}
 type cweUnitMeta struct{ keyFile string }
 
 func (cweCSVSuite) prepare(e *env, c *corpus) ([]unit, error) {
-	dest := filepath.Join(e.cache, c.Name)
+	dest := e.repoDir(c)
 	if err := e.fetchRepo(dest, c.Repo, c.Rev, c.Sparse); err != nil {
 		return nil, err
 	}

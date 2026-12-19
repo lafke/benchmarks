@@ -31,7 +31,7 @@ type vbVuln struct {
 }
 
 func (vulnbenchSuite) prepare(e *env, c *corpus) ([]unit, error) {
-	dest := filepath.Join(e.cache, c.Name)
+	dest := e.repoDir(c)
 	if err := e.fetchRepo(dest, c.Repo, c.Rev, c.Sparse); err != nil {
 		return nil, err
 	}

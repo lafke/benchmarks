@@ -174,6 +174,7 @@ var suites = map[string]suite{
 // env is what the suites share.
 type env struct {
 	cache  string
+	work   string
 	groups cweGroups
 	sem    chan struct{} // limits concurrent git operations
 	// exports maps the name of a lafke-corpus entry to a local tree export that is evaluated

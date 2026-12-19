@@ -91,7 +91,7 @@ func (e *env) openCorpus(c *corpus, dir, metaDir string) ([]unit, *treeExport, e
 // besides the files that a tool can read, so it does not carry the name of the entry, which says
 // what a suite is for ("hard-negative"), only a digest of it.
 func (e *env) stageDir(name string) string {
-	return filepath.Join(e.cache, "stage-"+sum([]byte(name))[:10])
+	return filepath.Join(e.stageRoot(), "stage-"+sum([]byte(name))[:10])
 }
 
 // verifyStaged checks that every staged case holds exactly the files its index record lists,

@@ -581,3 +581,13 @@ revision, change `rev`, generate and inspect the export, then take the new pin f
 ## License
 
 [Apache-2.0](LICENSE), for the code in this repository.
+
+### Concurrent runs
+
+Use a local cache with file locking and atomic directory renames. Each process leases a
+private directory under `.cache/runs` for staging and pending builds. The next start
+collects abandoned directories after acquiring their leases. Writers lock each cache key
+and publish a complete checkout or verified export by rename. Different revisions and
+sparse selections use separate keys. Existing verified exports remain readable. A dirty
+checkout fails closed. Use a fresh cache or remove damaged entries with all readers stopped.
+Use separate machines or run sequentially for performance measurements.

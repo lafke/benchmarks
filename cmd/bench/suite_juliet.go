@@ -33,7 +33,7 @@ type span struct {
 // case are in the same directory, and the helpers they use (testcasesupport) are not needed to
 // follow the data flow.
 func (julietSuite) prepare(e *env, c *corpus) ([]unit, error) {
-	dest := filepath.Join(e.cache, c.Name)
+	dest := e.repoDir(c)
 	if err := e.fetchRepo(dest, c.Repo, c.Rev, c.Sparse); err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (julietSuite) score(e *env, c *corpus, units []unit, res map[string]*unitRe
 			byFile[f.File] = append(byFile[f.File], f)
 		}
 	}
-	srcRoot := filepath.Join(e.cache, c.Name, c.Path)
+	srcRoot := filepath.Join(e.repoDir(c), c.Path)
 	// A test case can be spread over several files: a flow variant 54a to 54e, or the base,
 	// bad and good classes of variant 81. They are one case, so it is scored as one.
 	type testCase struct {

@@ -597,7 +597,7 @@ func setupTool(name string, cfgs toolsConfig, e *env, command []string) (toolAda
 		if e == nil {
 			return nil, info, fmt.Errorf("%s: rules are fetched by a run", name)
 		}
-		rulesDir = filepath.Join(e.cache, "rules-"+name)
+		rulesDir = filepath.Join(e.cache, "rules-"+cacheKey(r))
 		if err := retry(func() error { return e.fetchRepo(rulesDir, r.Repo, r.Rev, r.Paths) }); err != nil {
 			return nil, info, fmt.Errorf("%s: fetch the rules: %w", name, err)
 		}

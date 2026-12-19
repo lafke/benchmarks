@@ -100,6 +100,23 @@ func (e *env) generateExport(c *corpus) (string, string, error) {
 		(iac || x.attachMetadata(metadata, c.Pin) == nil) {
 		return export, metadata, nil
 	}
+	base = filepath.Join(e.cache, "export-"+cacheKey(c))
+	err := e.publish(base, func(tmp string) error {
+		_, _, err := e.buildExport(c, tmp)
+		return err
+	})
+	if err != nil {
+		return "", "", err
+	}
+	metadata = filepath.Join(base, "metadata")
+	if iac {
+		metadata = ""
+	}
+	return filepath.Join(base, "export"), metadata, nil
+}
+func (e *env) buildExport(c *corpus, base string) (string, string, error) {
+	export, metadata := filepath.Join(base, "export"), filepath.Join(base, "metadata")
+	iac := c.Kind == kindLafkeCorpusIaC
 	uv, err := exec.LookPath("uv")
 	if err != nil {
 		return "", "", fmt.Errorf("uv is needed to generate the corpus from %s (https://docs.astral.sh/uv/); or give an export with -corpus-export %s=<directory>", c.Repo, c.Name)
@@ -107,11 +124,6 @@ func (e *env) generateExport(c *corpus) (string, string, error) {
 	src, gen := filepath.Join(base, "source"), filepath.Join(base, "generated")
 	if err := e.fetchRepo(src, c.Repo, c.Rev, nil); err != nil {
 		return "", "", fmt.Errorf("%w (for a repository you cannot fetch, give an export with -corpus-export %s=<directory>)", err, c.Name)
-	}
-	for _, dir := range []string{gen, export, metadata} {
-		if err := os.RemoveAll(dir); err != nil {
-			return "", "", err
-		}
 	}
 	for _, args := range corpusToolCommands(src, gen, export, metadata, c.Pin) {
 		cmd := exec.Command(uv, args...)
@@ -123,6 +135,9 @@ func (e *env) generateExport(c *corpus) (string, string, error) {
 	// The export must be what the pinned revision wrote, not what an earlier checkout left.
 	x, err := loadExport(export)
 	if err != nil {
+		return "", "", err
+	}
+	if err := x.checkPin(c.Pin); err != nil {
 		return "", "", err
 	}
 	if err := x.checkGenerated(c.Rev); err != nil {
