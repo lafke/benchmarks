@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -39,15 +40,18 @@ type scoringInfo struct {
 
 // toolInfo says which tool was measured: its name, its version, and what it runs on.
 type toolInfo struct {
-	CLIRevisionSource    string `json:"cli_revision_source,omitempty"`
-	EngineRevisionSource string `json:"engine_revision_source,omitempty"`
-	CLIRevision          string `json:"cli_revision,omitempty"`
-	CLIHash              string `json:"cli_sha256,omitempty"`
-	EngineRevision       string `json:"engine_revision,omitempty"`
-	Name                 string `json:"name"`
-	Version              string `json:"version"`
-	Engine               string `json:"engine,omitempty"`
-	EngineVersion        string `json:"engine_version,omitempty"`
+	EngineInfo           string       `json:"engine_info,omitempty"`
+	EngineBuild          *engineBuild `json:"engine_build,omitempty"`
+	DeclaredRevision     string       `json:"engine_declared_revision,omitempty"`
+	CLIRevisionSource    string       `json:"cli_revision_source,omitempty"`
+	EngineRevisionSource string       `json:"engine_revision_source,omitempty"`
+	CLIRevision          string       `json:"cli_revision,omitempty"`
+	CLIHash              string       `json:"cli_sha256,omitempty"`
+	EngineRevision       string       `json:"engine_revision,omitempty"`
+	Name                 string       `json:"name"`
+	Version              string       `json:"version"`
+	Engine               string       `json:"engine,omitempty"`
+	EngineVersion        string       `json:"engine_version,omitempty"`
 	// EngineSHA256 is the digest of the engine binary. Builds that report the same version, such as
 	// two local builds called "dev", differ in it.
 	EngineSHA256 string `json:"engine_sha256,omitempty"`
@@ -305,6 +309,9 @@ func publicStatus(status string) string {
 	return strings.Join(lines, "\n")
 }
 
+// Decoded optional build fields have distinct addresses across result files.
+func (t toolInfo) equal(other toolInfo) bool { return reflect.DeepEqual(t, other) }
+
 // benchRevision is the revision of this program's repository, when it is run from one.
 func benchRevision() benchInfo {
 	rev, err := exec.Command("git", "rev-parse", "HEAD").Output()
@@ -327,10 +334,11 @@ func cweGroupsDigest(groups [][]int) string {
 }
 
 func (t *toolInfo) identify(cli, engineRev string) error {
-	if engineRev != "" && !fullRevRe.MatchString(engineRev) {
+	if engineRev != "" && !engineCommit.MatchString(engineRev) {
 		return fmt.Errorf("engine revision must be a full commit")
 	}
 	t.EngineRevision = engineRev
+	t.DeclaredRevision = engineRev
 	if engineRev != "" {
 		t.EngineRevisionSource = "declared"
 	}

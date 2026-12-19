@@ -325,6 +325,9 @@ func run() error {
 		if err := toolInfo0.identify(*lafke, *engineRev); err != nil {
 			return err
 		}
+		if err := toolInfo0.inspectEngine(*lafke, stagedEngine); err != nil {
+			return startupError("engine_info_failed", err)
+		}
 		run0.Tool = toolInfo0
 		if toolInfo0.CLIHash != cliDigest || toolInfo0.EngineSHA256 != engineHash {
 			return startupError("binary_mismatch", fmt.Errorf("staged binary changed"))

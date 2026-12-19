@@ -339,7 +339,7 @@ func loadRun(dir string) (stored, error) {
 			}
 			seen[c.Name] = true
 		}
-		if r.Run != nil && !slices.Contains(run.Tools, r.Run.Tool) {
+		if r.Run != nil && !slices.ContainsFunc(run.Tools, r.Run.Tool.equal) {
 			run.Tools = append(run.Tools, r.Run.Tool)
 		}
 		if i == 0 {

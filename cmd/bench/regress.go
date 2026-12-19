@@ -574,7 +574,7 @@ func (r *regressReport) versionsMarkdown() string {
 	switch {
 	case r.BaseSide.Info == nil || r.HeadSide.Info == nil:
 		fmt.Fprintf(&s, "\nThe tool version of one result was not recorded, so it is not known whether the versions differ.\n")
-	case *r.BaseSide.Info != *r.HeadSide.Info:
+	case !r.BaseSide.Info.equal(*r.HeadSide.Info):
 		fmt.Fprintf(&s, "\nThe tool versions differ: that is the change this check judges. It does not make the results incomparable; the conditions that do are the corpus and its content, the scoring rules, the time limit, the tool's name and its rules.\n")
 	default:
 		fmt.Fprintf(&s, "\nBoth results ran the same tool version, so this check compares two runs, not two versions.\n")

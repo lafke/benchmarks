@@ -617,12 +617,29 @@ verdict, including unsupported, incomplete and safe-unscored cases.
 
 ### Binary identity
 
-The runner resolves the CLI and the engine named by `lafke engine status`, hashes both
-before analysis and verifies both again before writing a result. Supply `-lafke-sha256`
-and `-engine-sha256` to require expected builds. The CLI revision comes from its version
-or Go build information. Supply `-engine-revision` with the builder's full commit.
-This is a declared revision, independent of digest verification. Missing revision fields
-mean unknown. Use immutable binaries during a run, including any wrapper dependencies.
+The runner stages the CLI and selected engine, sets `LAFKE_ENGINE` to that copy and
+checks `lafke engine status` before analysis. It checks both original and staged digests
+again before writing results. Use `-lafke-sha256` and `-engine-sha256` to require
+specific binaries. Keep binaries and any wrapper dependencies immutable during a run.
+
+When `lafke engine --help` lists `info`, the staged CLI runs
+`lafke engine info --format json`. The path and SHA-256 must match the staged engine.
+An inspection failure, unrecognized help, incompatible protocol, malformed JSON or
+invalid required field stops the run with `engine_info_failed`. The result omits the
+inspection path, raw response and extra fields. Only recognized versions, targets,
+profiles and build flags are accepted. New formats may require a runner update.
+
+| Field under `run.tool` | Meaning |
+|---|---|
+| `engine_info` | `reported` for a build report. A warning and `legacy_cli` indicate status and local digest only. A warning and `legacy_engine` indicate a checked info response with `build: null`. Older results omit the field. |
+| `engine_version`, `protocol`, `engine_sha256` | Engine version, protocol number and locally measured binary digest. Legacy CLI status gives the CLI protocol. |
+| `engine_build` | Self-reported `revision`, `dirty`, `os`, `arch`, `profile`, `research`, `rulepack_tool` and `release_rulepacks`. Null revision or dirty state means unknown. The profile is the build's reported value and may cover multiple build recipes. |
+| `engine_declared_revision` | Optional full commit supplied with `-engine-revision`. A mismatch with a reported commit stops the run. |
+| `engine_revision`, `engine_revision_source` | Reported commit with `self_reported`, otherwise a supplied commit with `declared`. Omitted when unknown. A matching declaration is retained separately. |
+
+The CLI revision comes from its version or Go build information. A binary digest
+identifies bytes. Neither a matching declaration nor a self-report verifies source
+provenance. The runner does not verify attestations or mark any revision as verified.
 
 Sequential whole-tree samples include `cpu_seconds` alongside wall seconds and peak
 RSS in MiB. The warm-up is excluded. Timing comparisons require matching machine
