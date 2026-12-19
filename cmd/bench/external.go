@@ -48,6 +48,27 @@ func checkRecords(a *accuracy, recs []caseRecord) error {
 			return fmt.Errorf("missing or duplicate case id %q", r.Case)
 		}
 		seen[r.Case] = true
+		switch r.Analysis {
+		case analysisOK, analysisTimeout, analysisIncomplete, analysisError, analysisUnsupported:
+		default:
+			return fmt.Errorf("invalid analysis state")
+		}
+		switch r.Status {
+		case "vulnerable":
+			if !scoredVuln(r.Outcome) {
+				return fmt.Errorf("invalid vulnerable outcome")
+			}
+		case "safe":
+			if !scoredSafe(r.Outcome) && r.Outcome != outcomeUnscored {
+				return fmt.Errorf("invalid safe outcome")
+			}
+		case "unknown":
+			if r.Outcome != outcomeUnknown {
+				return fmt.Errorf("invalid unknown outcome")
+			}
+		default:
+			return fmt.Errorf("invalid case status")
+		}
 		switch r.Outcome {
 		case outcomeTP, outcomeFN, outcomeTN, outcomeFP:
 			c.add(scoredVuln(r.Outcome), r.Outcome == outcomeTP || r.Outcome == outcomeFP)

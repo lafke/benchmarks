@@ -146,12 +146,12 @@ func crossTools(runs []stored) (*crossReport, error) {
 			}
 		}
 		for i := range sides {
-			path := casesPath(resultDir(sides[i].run), sides[i].c)
+			path := sides[i].c.caseFile()
 			if path == "" {
 				problem = fmt.Sprintf("`%s`: the result of %s has no per-case records", name, sides[i].run.tool().Name)
 				break
 			}
-			recs, err := readCasesFile(path)
+			recs, err := sides[i].c.readCases(resultDir(sides[i].run))
 			if err != nil {
 				return nil, err
 			}

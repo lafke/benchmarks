@@ -82,7 +82,7 @@ func writeCasesFile(path string, recs []caseRecord) error {
 // readCasesFile reads a cases file. A case listed twice or a line that is not a record is an
 // error that names the line: a damaged file must not be compared as if it were whole.
 func readCasesFile(path string) ([]caseRecord, error) {
-	f, err := os.Open(path)
+	f, err := os.OpenInRoot(filepath.Dir(path), filepath.Base(path))
 	if err != nil {
 		return nil, err
 	}
@@ -678,15 +678,34 @@ func aggregateRegress(name string, a, b corpusResult) *corpusRegress {
 	return r
 }
 
-// casesPath finds the per-case records of a corpus result next to its result file.
-func casesPath(dir string, c corpusResult) string {
+// Case evidence belongs next to its result. Legacy Lafke corpus reports
+// store the file name only inside the report.
+func (c corpusResult) caseFile() string {
 	if c.CasesFile != "" {
-		return filepath.Join(dir, c.CasesFile)
+		return c.CasesFile
 	}
-	if c.Report == nil || c.Report.CasesFile == "" {
-		return ""
+	if c.Report != nil {
+		return c.Report.CasesFile
 	}
-	return filepath.Join(dir, c.Report.CasesFile)
+	return ""
+}
+
+func (c corpusResult) readCases(dir string) ([]caseRecord, error) {
+	name := c.caseFile()
+	if !filepath.IsLocal(name) || filepath.Base(name) != name {
+		return nil, fmt.Errorf("invalid case file name")
+	}
+	rows, err := readCasesFile(filepath.Join(dir, name))
+	if err != nil {
+		return nil, err
+	}
+	if c.Report != nil && c.Units != 0 && len(rows) != c.Units {
+		return nil, fmt.Errorf("case records disagree with unit count")
+	}
+	if err := checkRecords(c.Accuracy, rows); err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 func resultDir(s stored) string {
@@ -716,21 +735,18 @@ func regress(a, b stored, th thresholds) (*regressReport, error) {
 		}
 		cb := ib[n]
 		var r *corpusRegress
-		pa, pb := casesPath(resultDir(a), ca), casesPath(resultDir(b), cb)
+		pa, pb := ca.caseFile(), cb.caseFile()
 		switch {
 		case pa != "" && pb != "":
-			ra, err := readCasesFile(pa)
+			ra, err := ca.readCases(resultDir(a))
 			if err != nil {
 				return nil, err
 			}
-			rb, err := readCasesFile(pb)
+			rb, err := cb.readCases(resultDir(b))
 			if err != nil {
 				return nil, err
 			}
 			r = regressCases(n, ra, rb)
-			if ca.CasesFile != "" && checkRecords(ca.Accuracy, ra) != nil || cb.CasesFile != "" && checkRecords(cb.Accuracy, rb) != nil {
-				r.NotComparable = append(r.NotComparable, "case records disagree with accuracy")
-			}
 		case ca.Report == nil && cb.Report == nil:
 			r = aggregateRegress(n, ca, cb)
 		default:

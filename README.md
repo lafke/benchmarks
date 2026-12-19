@@ -664,3 +664,7 @@ Run collection requires an existing, unlocked regular lease. The runner leaves
 unmarked directories alone and rejects links at the runs directory, cache entry
 and lock names. Use a trusted local cache. OS locks coordinate benchmark processes
 and cannot protect against another user with permission to replace the cache tree.
+
+Regression and cross-tool checks read case files only next to the result. They
+validate outcomes against labels, analysis states, matrix totals and the Lafke
+corpus unit count, including older reports with a nested case file name.
