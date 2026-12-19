@@ -21,6 +21,9 @@ type stderrSummary struct{ diagnostic }
 
 func (s *stderrSummary) Write(p []byte) (int, error) {
 	s.StderrBytes += len(p)
+	if len(p) == 0 {
+		return 0, nil
+	}
 	if s.Stderr == "" {
 		s.Stderr = "[redacted]"
 	}

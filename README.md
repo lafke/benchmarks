@@ -614,3 +614,12 @@ and VulnBench, `miss_reason: off-location` means the expected weakness or type w
 seen outside the accepted locations. It remains a FN. A complete analysis with no
 matching detection reports `no-detection`. Analysis state is independent of the
 verdict, including unsupported, incomplete and safe-unscored cases.
+
+### Binary identity
+
+The runner resolves the CLI and the engine named by `lafke engine status`, hashes both
+before analysis and verifies both again before writing a result. Supply `-lafke-sha256`
+and `-engine-sha256` to require expected builds. The CLI revision comes from its version
+or Go build information. Supply `-engine-revision` with the builder's full commit.
+This is a declared revision, independent of digest verification. Missing revision fields
+mean unknown. Use immutable binaries during a run, including any wrapper dependencies.

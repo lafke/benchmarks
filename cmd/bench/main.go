@@ -9,9 +9,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -80,6 +82,9 @@ func logf(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
 
 func run() error {
 	lafke := flag.String("lafke", "lafke", "lafke executable")
+	engineRev := flag.String("engine-revision", "", "full source commit supplied by the engine builder")
+	cliSHA := flag.String("lafke-sha256", "", "expected CLI SHA-256")
+	engineSHA := flag.String("engine-sha256", "", "expected engine SHA-256")
 	toolName := flag.String("tool", "lafke", "the tool to evaluate: lafke, semgrep or codeql; the others only read the lafke-corpus entries")
 	toolsFile := flag.String("tools", "", "a JSON file with the executable, version and rules of each tool (see the README)")
 	runs := flag.Int("runs", 5, "measured runs per corpus; 0 skips timing and only scores accuracy")
@@ -229,22 +234,6 @@ func run() error {
 	defer cleanup()
 	env0 := describeEnvironment()
 	var toolInfo0 toolInfo
-	var adapter toolAdapter // for the tools other than lafke
-	if *toolName == "lafke" {
-		version, err := output(*lafke, "version")
-		if err != nil {
-			return err
-		}
-		engine, err := output(*lafke, "engine", "status")
-		if err != nil {
-			return err
-		}
-		env0.Lafke, env0.Engine = version, publicStatus(engine)
-		toolInfo0 = parseToolInfo("lafke", version, engine)
-		toolInfo0.EngineSHA256 = engineDigest(engine)
-	} else if adapter, toolInfo0, err = setupTool(*toolName, tools, e, nil); err != nil {
-		return err
-	}
 	var corpusNames []string
 	for _, c := range selected {
 		corpusNames = append(corpusNames, c.Name)
@@ -254,6 +243,53 @@ func run() error {
 		Runs: *runs, Jobs: *jobs, UnitTimeoutSeconds: unitTimeout.Seconds(), Tier: *tier, Corpora: corpusNames,
 		Scoring: scoringInfo{Scheme: metricsScheme, LocationToleranceLines: *tolerance, CWEGroupsSHA256: cweGroupsDigest(cfg.CWEGroups)},
 	}
+	startupError := func(kind string, err error) error {
+		d := diagnostic{Kind: kind}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			var stderr stderrSummary
+			stderr.Write(ee.Stderr)
+			d.StderrBytes = stderr.StderrBytes
+			d.Stderr = stderr.Stderr
+			code := ee.ExitCode()
+			d.Exit = &code
+		}
+		if save := failureRecord(*out, run0, "", "", d); save != nil {
+			return save
+		}
+		return err
+	}
+	var adapter toolAdapter // for the tools other than lafke
+	if *toolName == "lafke" {
+		*lafke, err = exec.LookPath(*lafke)
+		if err != nil {
+			return startupError("cli_missing", err)
+		}
+		version, err := output(*lafke, "version")
+		if err != nil {
+			return startupError("cli_failed", err)
+		}
+		engine, err := output(*lafke, "engine", "status")
+		if err != nil {
+			return startupError("engine_status_failed", err)
+		}
+		env0.Lafke, env0.Engine = version, publicStatus(engine)
+		toolInfo0 = parseToolInfo("lafke", version, engine)
+		toolInfo0.EngineSHA256 = engineDigest(engine)
+		if err := toolInfo0.identify(*lafke, *engineRev); err != nil {
+			return err
+		}
+		run0.Tool = toolInfo0
+		if *cliSHA != "" && *cliSHA != toolInfo0.CLIHash || *engineSHA != "" && *engineSHA != toolInfo0.EngineSHA256 {
+			return startupError("binary_mismatch", fmt.Errorf("binary digest differs from requested SHA-256"))
+		}
+		if toolInfo0.EngineSHA256 == "" {
+			return startupError("engine_missing", fmt.Errorf("cannot identify engine binary"))
+		}
+	} else if adapter, toolInfo0, err = setupTool(*toolName, tools, e, nil); err != nil {
+		return err
+	}
+	run0.Tool = toolInfo0
 	res := result{Schema: resultSchema, Date: time.Now().UTC().Format(time.RFC3339), Env: env0, Runs: *runs, Jobs: *jobs, Run: &run0}
 
 	// Fetch every corpus at the same time; the semaphore bounds the git operations.
@@ -417,6 +453,15 @@ func run() error {
 		res.Corpora = append(res.Corpora, cr)
 	}
 
+	if *toolName == "lafke" {
+		status, err := output(*lafke, "engine", "status")
+		if err != nil {
+			return startupError("engine_status_failed", err)
+		}
+		if err := toolInfo0.verify(*lafke, status); err != nil {
+			return startupError("binary_mismatch", err)
+		}
+	}
 	path := filepath.Join(*out, name+".json")
 	enc, err := json.MarshalIndent(res, "", "  ")
 	if err != nil {

@@ -2,13 +2,13 @@ package main
 
 import (
 	"crypto/sha256"
+	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -39,10 +39,13 @@ type scoringInfo struct {
 
 // toolInfo says which tool was measured: its name, its version, and what it runs on.
 type toolInfo struct {
-	Name          string `json:"name"`
-	Version       string `json:"version"`
-	Engine        string `json:"engine,omitempty"`
-	EngineVersion string `json:"engine_version,omitempty"`
+	CLIRevision    string `json:"cli_revision,omitempty"`
+	CLIHash        string `json:"cli_sha256,omitempty"`
+	EngineRevision string `json:"engine_revision,omitempty"`
+	Name           string `json:"name"`
+	Version        string `json:"version"`
+	Engine         string `json:"engine,omitempty"`
+	EngineVersion  string `json:"engine_version,omitempty"`
 	// EngineSHA256 is the digest of the engine binary. Builds that report the same version, such as
 	// two local builds called "dev", differ in it.
 	EngineSHA256 string `json:"engine_sha256,omitempty"`
@@ -205,13 +208,17 @@ func describeEnvironment() environment {
 // engine on this machine is not kept.
 func parseToolInfo(name, version, status string) toolInfo {
 	info := toolInfo{Name: name, Version: version}
+	if m := regexp.MustCompile(`commit ([0-9a-f]{7,40})[,)]`).FindStringSubmatch(version); m != nil {
+		info.CLIRevision = m[1]
+	}
 	for _, l := range strings.Split(status, "\n") {
 		if v, ok := strings.CutPrefix(l, "protocol:"); ok {
 			info.Protocol, _ = strconv.Atoi(strings.TrimSpace(v))
 		}
 		if v, ok := strings.CutPrefix(l, "engine:"); ok {
-			path, rest, _ := strings.Cut(strings.TrimSpace(v), " ")
-			info.Engine = strings.TrimSpace(filepath.Base(path) + " " + rest)
+			path := statusPath(l)
+			rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), path))
+			info.Engine = strings.TrimSpace(path[strings.LastIndexAny(path, `\/`)+1:] + " " + rest)
 			if i, j := strings.LastIndex(rest, "("), strings.LastIndex(rest, ")"); i >= 0 && j > i {
 				info.EngineVersion = rest[i+1 : j]
 			}
@@ -224,7 +231,10 @@ func parseToolInfo(name, version, status string) toolInfo {
 func statusPath(status string) string {
 	for _, l := range strings.Split(status, "\n") {
 		if v, ok := strings.CutPrefix(l, "engine:"); ok {
-			path, _, _ := strings.Cut(strings.TrimSpace(v), " ")
+			path := strings.TrimSpace(v)
+			if i := strings.LastIndex(path, " ("); i >= 0 {
+				path = path[:i]
+			}
 			return path
 		}
 	}
@@ -234,7 +244,9 @@ func statusPath(status string) string {
 // engineDigest is the SHA-256 of the engine binary named in the status, or "" when the status
 // names none or the file cannot be read.
 func engineDigest(status string) string {
-	path := statusPath(status)
+	return fileDigest(statusPath(status))
+}
+func fileDigest(path string) string {
 	if path == "" || path == "none" {
 		return ""
 	}
@@ -257,6 +269,10 @@ var absPathRe = regexp.MustCompile(`^(/|[A-Za-z]:[\\/])`)
 func publicStatus(status string) string {
 	lines := strings.Split(status, "\n")
 	for i, l := range lines {
+		if strings.HasPrefix(l, "engine:") {
+			lines[i] = "engine: " + parseToolInfo("", "", l).Engine
+			continue
+		}
 		words := strings.Split(l, " ")
 		for j, w := range words {
 			if absPathRe.MatchString(w) {
@@ -294,4 +310,30 @@ func cweGroupsDigest(groups [][]int) string {
 	slices.SortFunc(sorted, func(a, b []int) int { return slices.Compare(a, b) })
 	b, _ := json.Marshal(sorted)
 	return sum(b)
+}
+
+func (t *toolInfo) identify(cli, engineRev string) error {
+	if engineRev != "" && !fullRevRe.MatchString(engineRev) {
+		return fmt.Errorf("engine revision must be a full commit")
+	}
+	t.EngineRevision = engineRev
+	t.CLIHash = fileDigest(cli)
+	if info, err := buildinfo.ReadFile(cli); err == nil {
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" && fullRevRe.MatchString(s.Value) {
+				t.CLIRevision = s.Value
+			}
+		}
+	}
+	return nil
+}
+
+func (t toolInfo) verify(cli, status string) error {
+	if t.CLIHash == "" || fileDigest(cli) != t.CLIHash {
+		return fmt.Errorf("CLI digest missing or changed")
+	}
+	if t.EngineSHA256 == "" || engineDigest(status) != t.EngineSHA256 {
+		return fmt.Errorf("engine digest missing or changed")
+	}
+	return nil
 }

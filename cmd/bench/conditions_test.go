@@ -255,3 +255,26 @@ func TestTheBuildOfTheEngineIsToldApartByItsDigest(t *testing.T) {
 		t.Fatalf("digest %q of a file that is not there", got)
 	}
 }
+
+func TestBinaryIdentity(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "engine with spaces")
+	if err := os.WriteFile(p, []byte("one"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	status := "engine: " + p + " (dev)"
+	a := parseToolInfo("lafke", "dev (commit 0123456789abcdef0123456789abcdef01234567, built unknown)", status)
+	if a.CLIRevision == "" || strings.Contains(a.Engine, filepath.Dir(p)) || engineDigest(status) != sum([]byte("one")) {
+		t.Fatal(a)
+	}
+	a.CLIHash = fileDigest(p)
+	a.EngineSHA256 = engineDigest(status)
+	if err := a.verify(p, status); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("two"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if a.verify(p, status) == nil {
+		t.Fatal("accepted changed binary")
+	}
+}
