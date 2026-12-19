@@ -671,3 +671,7 @@ corpus unit count, including older reports with a nested case file name.
 
 A comparison directory represents one run. A duplicate suite name is an error
 because selecting the last file could hide a regression.
+
+`engine_revision_source: declared` marks a builder-supplied commit. The CLI
+revision source is `go_build_info` or `version_output`. A missing source is
+unknown. A digest verifies bytes against a pin and cannot prove their source revision.

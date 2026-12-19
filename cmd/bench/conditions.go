@@ -39,13 +39,15 @@ type scoringInfo struct {
 
 // toolInfo says which tool was measured: its name, its version, and what it runs on.
 type toolInfo struct {
-	CLIRevision    string `json:"cli_revision,omitempty"`
-	CLIHash        string `json:"cli_sha256,omitempty"`
-	EngineRevision string `json:"engine_revision,omitempty"`
-	Name           string `json:"name"`
-	Version        string `json:"version"`
-	Engine         string `json:"engine,omitempty"`
-	EngineVersion  string `json:"engine_version,omitempty"`
+	CLIRevisionSource    string `json:"cli_revision_source,omitempty"`
+	EngineRevisionSource string `json:"engine_revision_source,omitempty"`
+	CLIRevision          string `json:"cli_revision,omitempty"`
+	CLIHash              string `json:"cli_sha256,omitempty"`
+	EngineRevision       string `json:"engine_revision,omitempty"`
+	Name                 string `json:"name"`
+	Version              string `json:"version"`
+	Engine               string `json:"engine,omitempty"`
+	EngineVersion        string `json:"engine_version,omitempty"`
 	// EngineSHA256 is the digest of the engine binary. Builds that report the same version, such as
 	// two local builds called "dev", differ in it.
 	EngineSHA256 string `json:"engine_sha256,omitempty"`
@@ -214,6 +216,7 @@ func parseToolInfo(name, version, status string) toolInfo {
 	info := toolInfo{Name: name, Version: version}
 	if m := regexp.MustCompile(`commit ([0-9a-f]{7,40})[,)]`).FindStringSubmatch(version); m != nil {
 		info.CLIRevision = m[1]
+		info.CLIRevisionSource = "version_output"
 	}
 	for _, l := range strings.Split(status, "\n") {
 		if v, ok := strings.CutPrefix(l, "protocol:"); ok {
@@ -321,11 +324,15 @@ func (t *toolInfo) identify(cli, engineRev string) error {
 		return fmt.Errorf("engine revision must be a full commit")
 	}
 	t.EngineRevision = engineRev
+	if engineRev != "" {
+		t.EngineRevisionSource = "declared"
+	}
 	t.CLIHash = fileDigest(cli)
 	if info, err := buildinfo.ReadFile(cli); err == nil {
 		for _, s := range info.Settings {
 			if s.Key == "vcs.revision" && fullRevRe.MatchString(s.Value) {
 				t.CLIRevision = s.Value
+				t.CLIRevisionSource = "go_build_info"
 			}
 		}
 	}

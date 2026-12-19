@@ -294,3 +294,22 @@ func TestTimingConditions(t *testing.T) {
 		t.Fatal("mixed machines accepted")
 	}
 }
+
+func TestDeclaredRevisionHasProvenance(t *testing.T) {
+	rev := strings.Repeat("a", 40)
+	info := parseToolInfo("lafke", "dev (commit abcdef1, built unknown)", "")
+	if err := info.identify(filepath.Join(t.TempDir(), "absent"), rev); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if fields["engine_revision_source"] != "declared" || fields["cli_revision_source"] != "version_output" {
+		t.Fatalf("%s", data)
+	}
+}
