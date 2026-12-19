@@ -320,6 +320,7 @@ func loadRun(dir string) (stored, error) {
 	}
 	slices.Sort(files)
 	run := stored{Label: filepath.Base(filepath.Clean(dir)), Path: dir}
+	seen := map[string]bool{}
 	for i, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
@@ -331,6 +332,12 @@ func loadRun(dir string) (stored, error) {
 		}
 		if err := checkResultSchema(f, r); err != nil {
 			return stored{}, err
+		}
+		for _, c := range r.Corpora {
+			if seen[c.Name] {
+				return stored{}, fmt.Errorf("duplicate corpus %q in run", c.Name)
+			}
+			seen[c.Name] = true
 		}
 		if r.Run != nil && !slices.Contains(run.Tools, r.Run.Tool) {
 			run.Tools = append(run.Tools, r.Run.Tool)

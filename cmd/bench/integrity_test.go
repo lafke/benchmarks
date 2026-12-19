@@ -64,3 +64,12 @@ func TestOffsettingFalsePositives(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestDuplicateSuite(t *testing.T) {
+	dir := t.TempDir()
+	storeRun(t, dir, "first", twoCases(nil))
+	storeRun(t, dir, "second", twoCases(nil))
+	if _, err := loadRun(dir); err == nil {
+		t.Fatal("duplicate suite silently overwrites verdicts")
+	}
+}

@@ -668,3 +668,6 @@ and cannot protect against another user with permission to replace the cache tre
 Regression and cross-tool checks read case files only next to the result. They
 validate outcomes against labels, analysis states, matrix totals and the Lafke
 corpus unit count, including older reports with a nested case file name.
+
+A comparison directory represents one run. A duplicate suite name is an error
+because selecting the last file could hide a regression.
