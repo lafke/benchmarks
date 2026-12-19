@@ -623,3 +623,10 @@ and `-engine-sha256` to require expected builds. The CLI revision comes from its
 or Go build information. Supply `-engine-revision` with the builder's full commit.
 This is a declared revision, independent of digest verification. Missing revision fields
 mean unknown. Use immutable binaries during a run, including any wrapper dependencies.
+
+Sequential whole-tree samples include `cpu_seconds` alongside wall seconds and peak
+RSS in MiB. The warm-up is excluded. Timing comparisons require matching machine
+details (including kernel), Go version, jobs and run count. Missing machine details
+or mixed measurement environments suppress comparisons with a warning. The address
+space limit is also a scoring condition. Host load and background work remain
+uncontrolled. Never interpret accuracy pool timings as sequential measurements.

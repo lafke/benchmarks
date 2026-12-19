@@ -356,7 +356,7 @@ func (r *corpusRegress) comparePerformance(a, b corpusResult, sameMachine bool, 
 		return
 	}
 	if !sameMachine {
-		r.Note = append(r.Note, "time and memory were measured on different machines and are not compared")
+		r.Note = append(r.Note, "time and memory were measured under different conditions and are not compared")
 		return
 	}
 	if (a.Report != nil && a.Report.Perf != nil && a.Report.Perf.Contended) || (b.Report != nil && b.Report.Perf != nil && b.Report.Perf.Contended) {
@@ -707,7 +707,7 @@ func regress(a, b stored, th thresholds) (*regressReport, error) {
 		return m
 	}
 	ia, ib := index(a), index(b)
-	sameMachine := len(diffConditions(timingParts(a.Env), timingParts(b.Env))) == 0
+	sameMachine := len(timingDiff(a, b)) == 0
 	for _, n := range sortedKeys(ib) {
 		ca, ok := ia[n]
 		if !ok {
@@ -750,7 +750,12 @@ func regress(a, b stored, th thresholds) (*regressReport, error) {
 		if ca.Accuracy != nil && !ca.Accuracy.FPDefined || cb.Accuracy != nil && !cb.Accuracy.FPDefined {
 			r.RecallOnly = true
 		}
-		r.comparePerformance(ca, cb, sameMachine, th)
+		if !sameMachine {
+			r.Note = append(r.Note, "timing conditions: "+strings.Join(timingDiff(a, b), ", "))
+		}
+		if len(r.NotComparable) == 0 {
+			r.comparePerformance(ca, cb, sameMachine, th)
+		}
 		r.judge(th)
 		rep.Corpora = append(rep.Corpora, r)
 	}

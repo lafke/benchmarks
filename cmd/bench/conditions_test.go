@@ -278,3 +278,19 @@ func TestBinaryIdentity(t *testing.T) {
 		t.Fatal("accepted changed binary")
 	}
 }
+
+func TestTimingConditions(t *testing.T) {
+	a := stored{result: result{Env: environment{OS: "linux", Arch: "amd64", CPUs: 4, CPUModel: "A", Kernel: "x", MemoryMiB: 10}, Runs: 5, Jobs: 2}}
+	b := a
+	b.Env.Kernel = "y"
+	b.Runs++
+	b.Jobs++
+	if got := timingDiff(a, b); len(got) != 3 {
+		t.Fatal(got)
+	}
+	b = a
+	b.mixedTiming = true
+	if len(timingDiff(a, b)) == 0 {
+		t.Fatal("mixed machines accepted")
+	}
+}

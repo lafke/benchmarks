@@ -14,13 +14,6 @@ import (
 // limitMemory. It is set once from -memory-limit-mib.
 var memoryLimitMiB int
 
-// measure runs lafke once and returns its wall time in seconds, peak memory in MiB and output.
-// See measureStats.
-func measure(lafke string, args []string, capture, incomplete bool, timeout time.Duration) (wall, rss float64, out []byte, err error) {
-	st, out, err := measureStats(lafke, args, capture, incomplete, timeout)
-	return st.Wall, st.RSS, out, err
-}
-
 // measureStats runs lafke once and returns what the run took and its output.
 // Exit code 1 means findings and counts as success. Exit code 2 is an operational error, but lafke
 // also uses it for a complete report that says some files could not be analyzed; that is accepted

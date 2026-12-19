@@ -63,6 +63,7 @@ type benchInfo struct {
 
 // runInfo is the evaluation setting of a run, as far as it is not the environment or a corpus.
 type runInfo struct {
+	MemoryLimit        int         `json:"memory_limit_mib"`
 	Tool               toolInfo    `json:"tool"`
 	Benchmark          benchInfo   `json:"benchmark"`
 	Runs               int         `json:"runs"`
@@ -80,6 +81,7 @@ func conditionsOf(c *corpus, rep *corpusReport, run runInfo) map[string]string {
 		"tool":                 run.Tool.Name,
 		"rev":                  c.Rev,
 		"command":              strings.Join(c.Command, " "),
+		"memory_limit_mib":     strconv.Itoa(run.MemoryLimit),
 		"unit_timeout_seconds": strconv.FormatFloat(run.UnitTimeoutSeconds, 'f', -1, 64),
 		"scoring":              fmt.Sprintf("%s/tolerance=%d", run.Scoring.Scheme, run.Scoring.LocationToleranceLines),
 		"cwe_groups":           run.Scoring.CWEGroupsSHA256,
@@ -162,6 +164,7 @@ func timingParts(e environment) map[string]string {
 	return map[string]string{
 		"os": e.OS, "arch": e.Arch, "cpus": strconv.Itoa(e.CPUs), "cpu_model": e.CPUModel,
 		"memory_mib": strconv.Itoa(e.MemoryMiB),
+		"kernel":     e.Kernel, "go": e.Go,
 	}
 }
 
@@ -336,4 +339,27 @@ func (t toolInfo) verify(cli, status string) error {
 		return fmt.Errorf("engine digest missing or changed")
 	}
 	return nil
+}
+
+func timingDiff(a, b stored) []string {
+	parts := func(r stored) map[string]string {
+		m := timingParts(r.Env)
+		m["runs"] = strconv.Itoa(r.Runs)
+		m["jobs"] = strconv.Itoa(r.Jobs)
+		if r.Run != nil {
+			m["memory_limit_mib"] = strconv.Itoa(r.Run.MemoryLimit)
+		}
+		return m
+	}
+	diff := diffConditions(parts(a), parts(b))
+	if a.mixedTiming || b.mixedTiming {
+		diff = append(diff, "mixed measurement conditions")
+	}
+	for _, r := range []stored{a, b} {
+		if r.Env.OS == "" || r.Env.Arch == "" || r.Env.CPUs == 0 || r.Env.CPUModel == "" || r.Env.MemoryMiB == 0 || r.Env.Kernel == "" {
+			diff = append(diff, "incomplete machine information")
+			break
+		}
+	}
+	return diff
 }

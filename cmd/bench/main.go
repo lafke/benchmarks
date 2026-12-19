@@ -36,6 +36,7 @@ type environment struct {
 }
 
 type corpusResult struct {
+	CPU         *stats                `json:"cpu_seconds,omitempty"`
 	CasesFile   string                `json:"cases_file,omitempty"`
 	Diagnostics map[string]diagnostic `json:"diagnostics,omitempty"`
 	Name        string                `json:"name"`
@@ -239,7 +240,7 @@ func run() error {
 		corpusNames = append(corpusNames, c.Name)
 	}
 	run0 := runInfo{
-		Tool: toolInfo0, Benchmark: benchRevision(),
+		MemoryLimit: *memLimit, Tool: toolInfo0, Benchmark: benchRevision(),
 		Runs: *runs, Jobs: *jobs, UnitTimeoutSeconds: unitTimeout.Seconds(), Tier: *tier, Corpora: corpusNames,
 		Scoring: scoringInfo{Scheme: metricsScheme, LocationToleranceLines: *tolerance, CWEGroupsSHA256: cweGroupsDigest(cfg.CWEGroups)},
 	}
@@ -434,21 +435,28 @@ func run() error {
 		} else if timed && *runs > 0 {
 			args := lafkeArgs(c, units[i][0].Dir)
 			logf("%s: warm-up", c.Name)
-			if _, _, _, err := measure(*lafke, args, false, cr.Accuracy.AnalysisIncomplete > 0, 4**unitTimeout); err != nil {
-				return fmt.Errorf("%s: %w", c.Name, err)
-			}
-			var walls, rsss []float64
-			for k := 1; k <= *runs; k++ {
-				wall, rss, _, err := measure(*lafke, args, false, cr.Accuracy.AnalysisIncomplete > 0, 4**unitTimeout)
+			var walls, cpus, rsss []float64
+			for k := 0; k <= *runs; k++ {
+				st, _, err := measureStats(*lafke, args, false, cr.Accuracy.AnalysisIncomplete > 0, 4**unitTimeout)
 				if err != nil {
+					st.diag.Kind = "timing_failed"
+					if errors.Is(err, errTimeout) {
+						st.diag.Kind = "timeout"
+					}
+					if save := failureRecord(*out, run0, c.Name, "timing", st.diag); save != nil {
+						return save
+					}
 					return fmt.Errorf("%s: %w", c.Name, err)
 				}
-				walls, rsss = append(walls, wall), append(rsss, rss)
-				logf("%s: run %d/%d %.2fs %.0f MiB", c.Name, k, *runs, wall, rss)
+				if k == 0 {
+					continue
+				}
+				walls, cpus, rsss = append(walls, st.Wall), append(cpus, st.CPU), append(rsss, st.RSS)
+				logf("%s: run %d/%d %.2fs %.0f MiB", c.Name, k, *runs, st.Wall, st.RSS)
 			}
-			w, r := summarize(walls), summarize(rsss)
-			cr.Wall, cr.RSS = &w, &r
-			cr.Samples = map[string][]float64{"wall_seconds": walls, "peak_rss_mib": rsss}
+			w, cpu, r := summarize(walls), summarize(cpus), summarize(rsss)
+			cr.Wall, cr.CPU, cr.RSS = &w, &cpu, &r
+			cr.Samples = map[string][]float64{"wall_seconds": walls, "cpu_seconds": cpus, "peak_rss_mib": rsss}
 		}
 		res.Corpora = append(res.Corpora, cr)
 	}

@@ -16,9 +16,10 @@ const latestRef = "latest"
 // stored is a result file in the output directory. Numbers start at 1 with the oldest result, so
 // a number keeps naming the same result when newer ones are added.
 type stored struct {
-	Num   int
-	Label string // how the comparison names it: "#12", or the directory of a run
-	Path  string
+	mixedTiming bool
+	Num         int
+	Label       string // how the comparison names it: "#12", or the directory of a run
+	Path        string
 	// Tools lists the different tools (name, version, engine) that made the results of a run read
 	// from a directory. It is empty for one result, and has one entry when they agree.
 	Tools []toolInfo
@@ -231,13 +232,13 @@ func compareMarkdown(a, b stored) string {
 		}
 	}
 
-	sameMachine := len(diffConditions(timingParts(a.Env), timingParts(b.Env))) == 0
+	sameMachine := len(timingDiff(a, b)) == 0
 	timed := false
 	for _, n := range common {
 		timed = timed || (ia[n].Wall != nil && ib[n].Wall != nil)
 	}
 	if timed && !sameMachine {
-		notes = append(notes, "the two results were measured on different machines ("+strings.Join(diffConditions(timingParts(a.Env), timingParts(b.Env)), ", ")+"), so their times and memory are not compared")
+		notes = append(notes, "the two results were measured under different conditions ("+strings.Join(timingDiff(a, b), ", ")+"), so their times and memory are not compared")
 		timed = false
 	}
 	if timed {
@@ -337,6 +338,9 @@ func loadRun(dir string) (stored, error) {
 		if i == 0 {
 			run.result = r
 			continue
+		}
+		if len(timingDiff(run, stored{result: r})) > 0 {
+			run.mixedTiming = true
 		}
 		run.Corpora = append(run.Corpora, r.Corpora...)
 	}
