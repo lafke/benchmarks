@@ -58,6 +58,9 @@ func TestRecoverAbandonedRun(t *testing.T) {
 	if err := os.MkdirAll(stale, 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(stale), ".lease"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
 	done, err := e.startRun()
 	if err != nil {
 		t.Fatal(err)

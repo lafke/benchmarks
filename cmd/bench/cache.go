@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,45 +19,101 @@ func lock(path string) (*os.File, error) {
 	}
 }
 
-// Serialize lease creation and collection. The OS closes a lease on process death.
+// Only collect a directory with an existing regular lease. A missing lease
+// can also mean that the name was unlinked while its owner still has it open.
+func collectRun(root *os.Root, name string) {
+	info, err := root.Lstat(name)
+	if err != nil || !info.IsDir() {
+		return
+	}
+	dir := filepath.Join(root.Name(), name)
+	path := filepath.Join(dir, ".lease")
+	before, err := os.Lstat(path)
+	if err != nil || !before.Mode().IsRegular() {
+		return
+	}
+	lease, err := tryLock(path)
+	if err != nil || lease == nil {
+		return
+	}
+	after, err := lease.Stat()
+	if err != nil || !os.SameFile(before, after) {
+		lease.Close()
+		return
+	}
+	release, err := protectDir(dir)
+	lease.Close()
+	if err != nil {
+		return
+	}
+	defer release()
+	current, err := root.Lstat(name)
+	if err == nil && os.SameFile(info, current) {
+		_ = root.RemoveAll(name)
+	}
+}
+
+// Serialize creation and collection. Never wait for an active owner's lease
+// while holding the guard. OS locks are released even on abrupt process exit.
 func (e *env) startRun() (func(), error) {
-	root := filepath.Join(e.cache, "runs")
-	if err := os.MkdirAll(root, 0700); err != nil {
+	path := filepath.Join(e.cache, "runs")
+	if err := os.MkdirAll(path, 0700); err != nil {
 		return nil, err
 	}
-	guard, err := lock(filepath.Join(root, ".guard"))
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("invalid cache runs directory")
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	guard, err := lock(filepath.Join(path, ".guard"))
 	if err != nil {
 		return nil, err
 	}
 	defer guard.Close()
-	paths, err := os.ReadDir(root)
+	entries, err := os.ReadDir(path)
 	if err != nil {
 		return nil, err
 	}
-	for _, entry := range paths {
-		if !strings.HasPrefix(entry.Name(), "run-") {
-			continue
-		}
-		path := filepath.Join(root, entry.Name())
-		info, err := os.Lstat(path)
-		if err != nil || !info.IsDir() {
-			continue
-		}
-		if f, _ := tryLock(filepath.Join(path, ".lease")); f != nil {
-			f.Close()
-			os.RemoveAll(path)
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "run-") && entry.IsDir() {
+			collectRun(root, entry.Name())
 		}
 	}
-	e.work, err = os.MkdirTemp(root, "run-")
+	work, err := os.MkdirTemp(path, "run-")
 	if err != nil {
 		return nil, err
 	}
-	lease, err := lock(filepath.Join(e.work, ".lease"))
+	owner, err := os.Lstat(work)
 	if err != nil {
 		return nil, err
 	}
-	return func() { lease.Close(); os.RemoveAll(e.work) }, nil
+	release, err := protectDir(work)
+	if err != nil {
+		return nil, err
+	}
+	lease, err := tryLock(filepath.Join(work, ".lease"))
+	if err != nil || lease == nil {
+		release()
+		return nil, fmt.Errorf("cannot acquire private run lease")
+	}
+	e.work = work
+	return func() {
+		lease.Close()
+		defer release()
+		current, err := os.Lstat(work)
+		if err != nil || !os.SameFile(owner, current) {
+			return
+		}
+		if err := os.RemoveAll(work); err != nil {
+			logf("could not remove private run directory")
+		}
+	}, nil
 }
+
 func (e *env) stageRoot() string {
 	if e.work != "" {
 		return e.work
@@ -75,7 +132,10 @@ func (e *env) publish(dest string, build func(string) error) error {
 		return err
 	}
 	defer f.Close()
-	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+	if info, err := os.Lstat(dest); !os.IsNotExist(err) {
+		if err == nil && !info.IsDir() {
+			return fmt.Errorf("cache entry must be a directory without a symlink")
+		}
 		return err
 	}
 	tmp, err := os.MkdirTemp(e.stageRoot(), "build-")

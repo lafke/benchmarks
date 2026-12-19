@@ -659,3 +659,8 @@ removed from stored version information.
 Generated cache hits recheck the recorded producer revision and clean tree as well
 as the content pin. Infrastructure exports have no producer revision or metadata
 sidecar. Their pinned file digest identifies the input.
+
+Run collection requires an existing, unlocked regular lease. The runner leaves
+unmarked directories alone and rejects links at the runs directory, cache entry
+and lock names. Use a trusted local cache. OS locks coordinate benchmark processes
+and cannot protect against another user with permission to replace the cache tree.
