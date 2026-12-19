@@ -238,3 +238,35 @@ func writeCorpora(t *testing.T, text string) string {
 	}
 	return p
 }
+
+func TestLegacyIaCCacheNeedsNoMetadata(t *testing.T) {
+	dir := writeIaCExport(t, iacBasic(), nil)
+	e := &env{cache: t.TempDir()}
+	c := &corpus{Name: "iac", Kind: kindLafkeCorpusIaC, Pin: pinFor(t, dir)}
+	if err := os.CopyFS(filepath.Join(e.cache, c.Name, "export"), os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (lafkeCorpusSuite{}).prepare(e, c); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestKeyedCacheChecksProducer(t *testing.T) {
+	dir := writeExport(t, basic(), nil)
+	e := &env{cache: t.TempDir()}
+	c := &corpus{Name: "lc", Kind: kindLafkeCorpus, Rev: strings.Repeat("b", 40), Pin: pinFor(t, dir)}
+	base := filepath.Join(e.cache, "export-"+cacheKey(c))
+	x, err := loadExport(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(base, "export"), os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(base, "metadata"), os.DirFS(metaFor(t, x, nil))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (lafkeCorpusSuite{}).prepare(e, c); err == nil {
+		t.Fatal("wrong producer accepted")
+	}
+}

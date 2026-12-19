@@ -655,3 +655,7 @@ An engine error phrase such as `engine failed` and the CLI output state are
 independent. An empty report can carry both `empty_stdout` and an engine error.
 The exit code belongs to the CLI. Engine status errors and installation paths are
 removed from stored version information.
+
+Generated cache hits recheck the recorded producer revision and clean tree as well
+as the content pin. Infrastructure exports have no producer revision or metadata
+sidecar. Their pinned file digest identifies the input.

@@ -49,6 +49,11 @@ func (lafkeCorpusSuite) prepare(e *env, c *corpus) ([]unit, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dir, err)
 	}
+	if source == sourceGenerated {
+		if err := x.checkGenerated(c.Rev); err != nil {
+			return nil, err
+		}
+	}
 	x.Source = source
 	if g := x.Manifest.SourceRevision.Git; source == sourceLocal && (g == nil || *g != c.Rev) {
 		// The content is the pinned content, so the scores are comparable; the history is not.
@@ -98,6 +103,9 @@ func (e *env) generateExport(c *corpus) (string, string, error) {
 	iac := c.Kind == kindLafkeCorpusIaC
 	if x, err := loadExport(export); err == nil && x.checkPin(c.Pin) == nil && x.checkGenerated(c.Rev) == nil &&
 		(iac || x.attachMetadata(metadata, c.Pin) == nil) {
+		if iac {
+			return export, "", nil
+		}
 		return export, metadata, nil
 	}
 	base = filepath.Join(e.cache, "export-"+cacheKey(c))
