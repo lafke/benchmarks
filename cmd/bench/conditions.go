@@ -210,9 +210,16 @@ func describeEnvironment() environment {
 	return e
 }
 
+var cliVersionPattern = regexp.MustCompile(`^(dev|v?[0-9][0-9a-zA-Z.+_-]*)( \(commit (none|[a-f0-9]{3,40}), built (unknown|[0-9TZ:.+-]+)\))?$`)
+var installedVersionPattern = regexp.MustCompile(`^  (none|v?[0-9][0-9a-zA-Z.+_-]*)$`)
+
 // parseToolInfo reads the output of `lafke version` and `lafke engine status`. The path of the
 // engine on this machine is not kept.
 func parseToolInfo(name, version, status string) toolInfo {
+	version, _, _ = strings.Cut(version, "\n")
+	if !cliVersionPattern.MatchString(version) {
+		version = "unavailable"
+	}
 	info := toolInfo{Name: name, Version: version}
 	if m := regexp.MustCompile(`commit ([0-9a-f]{7,40})[,)]`).FindStringSubmatch(version); m != nil {
 		info.CLIRevision = m[1]
@@ -291,7 +298,7 @@ func publicStatus(status string) string {
 			lines[i] = fmt.Sprintf("protocol: %d", parseToolInfo("", "", l).Protocol)
 			continue
 		}
-		if !safeVersion.MatchString("(" + strings.TrimSpace(l) + ")") {
+		if !installedVersionPattern.MatchString(l) {
 			lines[i] = ""
 		}
 	}

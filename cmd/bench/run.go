@@ -88,5 +88,8 @@ func failureText(err error) string {
 	if errors.Is(err, errUnreadable) {
 		return errUnreadable.Error()
 	}
-	return err.Error()
+	if errors.Is(err, errTimeout) {
+		return errTimeout.Error()
+	}
+	return "tool execution failed"
 }

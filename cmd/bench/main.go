@@ -314,12 +314,13 @@ func run() error {
 		if statusPath(engine) != stagedEngine {
 			return startupError("binary_mismatch", fmt.Errorf("CLI did not select the staged engine"))
 		}
-		env0.Lafke, env0.Engine = version, publicStatus(engine)
+		env0.Engine = publicStatus(engine)
 		if help, err := output(*lafke, "sast", "--help"); err == nil && strings.Contains(help, "--analysis-output") {
 			scratch = e.work
 			run0.AnalysisOutput = true
 		}
 		toolInfo0 = parseToolInfo("lafke", version, engine)
+		env0.Lafke = toolInfo0.Version
 		toolInfo0.EngineSHA256 = engineDigest(engine)
 		if err := toolInfo0.identify(*lafke, *engineRev); err != nil {
 			return err
@@ -463,7 +464,7 @@ func run() error {
 			logf("%s: measuring the smallest, median and largest case, %d warm runs each", c.Name, *runs)
 			if rep.Perf.Samples, err = samplePerf(sampler, units[i], *runs, 4**unitTimeout); err != nil {
 				logf("%s: not measured: %v", c.Name, err)
-				rep.Perf.Note = strings.TrimSpace(rep.Perf.Note + " The sample runs failed: " + err.Error())
+				rep.Perf.Note = strings.TrimSpace(rep.Perf.Note + " The sample runs failed: " + failureText(err))
 				err = nil
 			}
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -34,5 +35,23 @@ func TestEngineFailureKeepsOutputState(t *testing.T) {
 	status := "engine: /home/private/lafke-engine (start engine: /home/private/a: permission denied)\ninstalled in /home/a private/engine:"
 	if strings.Contains(publicStatus(status), "private") || strings.Contains(parseToolInfo("lafke", "dev", status).Engine, "private") {
 		t.Fatal("status leaked paths")
+	}
+}
+
+func TestPrivateDiagnosticText(t *testing.T) {
+	info := parseToolInfo("lafke", "dev (commit none, built unknown)\n/private/secret", "engine: /private/bin (ci)")
+	for _, value := range []string{info.Version, failureText(errors.New("tool failed at /private/secret")), publicStatus("engine: /private/bin (ci)\nsecret")} {
+		if strings.Contains(value, "secret") {
+			t.Errorf("untrusted text persisted: %q", value)
+		}
+	}
+}
+
+func TestAbsoluteFindingPaths(t *testing.T) {
+	for _, path := range []string{"/private/a.py", `C:\private\a.py`, "../private/a.py", "prefix//private/a.py"} {
+		v := judge(nil, &exportedCase{Status: "vulnerable"}, &unitResult{findings: []finding{{File: path}}})
+		if strings.Contains(v.Findings[0].File, "private") {
+			t.Error("retained path", path)
+		}
 	}
 }

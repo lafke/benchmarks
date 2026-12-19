@@ -504,6 +504,9 @@ func analyzeWith(a toolAdapter, u unit, language, prefix string, timeout time.Du
 			r.diag.Kind = "execution_failed"
 		}
 		r.failed = failureText(err)
+		if a.Name() == "lafke" {
+			r.failed = "lafke: " + r.diag.Kind
+		}
 		if !tolerant {
 			return r, fmt.Errorf("%s: %w", u.Name, err)
 		}

@@ -92,6 +92,10 @@ func judge(g cweGroups, cs *exportedCase, r *unitResult) *caseVerdict {
 	expected := cweNumber(cs.CWE)
 	for _, f := range r.findings {
 		m := matchedFinding{ID: f.ID, CWEs: f.CWEs, File: f.File, Line: f.Line}
+		// Keep the original location for matching, and only relative paths for reporting.
+		if strings.HasPrefix(f.File, "/") || strings.ContainsAny(f.File, `\:`) || strings.Contains(f.File, "//") || strings.Contains("/"+f.File+"/", "/../") {
+			m.File = "[redacted]"
+		}
 		at, distance := locate(cs.Expected, f)
 		switch {
 		case !g.matchAny(expected, f.CWEs):

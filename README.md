@@ -683,3 +683,7 @@ Without an explicit `LAFKE_ENGINE`, discovery uses the original CLI's engine
 status, which can execute an installed engine to learn its version. Set an
 absolute `LAFKE_ENGINE` path to check an engine pin before this first invocation.
 The runner checks the installed and staged bytes again before publishing.
+
+The result keeps recognized CLI version lines and installed version labels.
+Unrecognized tool errors and non-relative finding paths are redacted before
+writing diagnostics. Location matching still uses the original file name.
