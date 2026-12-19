@@ -601,3 +601,8 @@ did not exit normally has code -1. Stderr retains its byte count and only recogn
 phrases. Other text is redacted because it may contain paths, credentials or source.
 Fatal preparation and analysis errors write separate `failure-*.jsonl` records with run
 conditions. They do not enter the history as completed evaluations.
+
+For recall-only suites such as Snyk VulnBench (Lafke's reading of the answer key),
+`fp_defined: false` makes FP, TN, precision, FPR, F1 and Youden's J undefined.
+Their JSON values are `null` in totals and categories. Ignore any numeric placeholders
+in older reports. The regression report also suppresses the FPR change.

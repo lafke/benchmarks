@@ -184,7 +184,8 @@ type perfChange struct {
 
 // corpusRegress is the comparison of one corpus.
 type corpusRegress struct {
-	Name string `json:"name"`
+	RecallOnly bool   `json:"recall_only,omitempty"`
+	Name       string `json:"name"`
 	// NotComparable lists why the two results cannot be compared; when it is not empty nothing
 	// else is judged.
 	NotComparable []string `json:"not_comparable,omitempty"`
@@ -603,6 +604,10 @@ func (r *regressReport) markdown() string {
 			fmt.Fprintf(&s, "| `%s` | – | – | – | – | – | – | – | – | %s |\n", c.Name, result)
 			continue
 		}
+		if c.RecallOnly {
+			fmt.Fprintf(&s, "| `%s` | %d | %d | – | %d | – | %d | %s → %s (%s pp) | – | %s |\n", c.Name, c.Compared, len(c.NewFN), len(c.FixedFN), len(c.AnalysisLost), pct(c.BaseRecall), pct(c.HeadRecall), signed(-c.RecallDropPP, "%.2f"), result)
+			continue
+		}
 		fmt.Fprintf(&s, "| `%s` | %d | %d | %d | %d | %d | %d | %s → %s (%s pp) | %s → %s (%s pp) | %s |\n", c.Name, c.Compared,
 			len(c.NewFN), len(c.NewFP), len(c.FixedFN), len(c.FixedFP), len(c.AnalysisLost),
 			pct(c.BaseRecall), pct(c.HeadRecall), signed(0-c.RecallDropPP, "%.2f"),
@@ -732,6 +737,9 @@ func regress(a, b stored, th thresholds) (*regressReport, error) {
 				r.NotComparable = append(r.NotComparable, fmt.Sprintf("the results of %s were made by more than one tool version (%d), so it is not one version to compare", side.name, len(side.s.Tools)))
 			}
 		}
+		if ca.Accuracy != nil && !ca.Accuracy.FPDefined || cb.Accuracy != nil && !cb.Accuracy.FPDefined {
+			r.RecallOnly = true
+		}
 		r.comparePerformance(ca, cb, sameMachine, th)
 		r.judge(th)
 		rep.Corpora = append(rep.Corpora, r)
@@ -819,4 +827,15 @@ func regressResults(dir, base, head, thresholdsFile, jsonPath string, w io.Write
 		return exitUnusable, err
 	}
 	return regressStored(a, b, th, jsonPath, w)
+}
+
+func (r corpusRegress) MarshalJSON() ([]byte, error) {
+	type wire corpusRegress
+	if !r.RecallOnly {
+		return json.Marshal(wire(r))
+	}
+	return json.Marshal(struct {
+		wire
+		Rise *float64 `json:"fpr_rise_pp"`
+	}{wire(r), nil})
 }

@@ -365,8 +365,7 @@ func run() error {
 				return fmt.Errorf("%s: %w", c.Name, err)
 			}
 		}
-		logf("%s: TP %d FP %d FN %d TN %d, recall %.2f%%, precision %.2f%%, F1 %.2f%%",
-			c.Name, acc.TP, acc.FP, acc.FN, acc.TN, 100*acc.Recall, 100*acc.Precision, 100*acc.F1)
+		logf("%s: %s", c.Name, accRow(acc.counts, acc.FPDefined))
 
 		if rep != nil && rep.Perf != nil && *runs > 0 && len(units[i]) > 1 {
 			// One case after the other, with nothing else running: the numbers a comparison uses.
