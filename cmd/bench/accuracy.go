@@ -20,6 +20,7 @@ type counts struct {
 }
 
 type accuracy struct {
+	records            []caseRecord
 	Labeled            int `json:"labeled"`
 	Excluded           int `json:"excluded"`
 	AnalysisIncomplete int `json:"analysis_incomplete"`

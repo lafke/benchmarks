@@ -32,6 +32,7 @@ const (
 // caseRecord is one line of a cases file: the verdict of one case, and the slices it is in. It
 // holds no source code, no expectation and no finding.
 type caseRecord struct {
+	Miss     string            `json:"miss_reason,omitempty"`
 	Case     string            `json:"case"`
 	Status   string            `json:"status"`
 	Outcome  string            `json:"outcome"`
@@ -45,6 +46,9 @@ func (r *corpusReport) caseRecords() []caseRecord {
 	out := make([]caseRecord, 0, len(r.verdicts))
 	for _, v := range r.verdicts {
 		rec := caseRecord{Case: v.Case.ID, Status: v.Case.Status, Outcome: v.Outcome, Analysis: v.Analysis, Flagged: v.Flagged, Slices: map[string]string{}}
+		if v.Outcome == outcomeFN {
+			rec.Miss = missReason(v.Analysis, slices.ContainsFunc(v.Findings, func(m matchedFinding) bool { return m.Match == matchOff }))
+		}
 		for _, d := range sliceDims {
 			if k, ok := d.key(v.Case); ok {
 				rec.Slices[d.name] = k
@@ -676,6 +680,9 @@ func aggregateRegress(name string, a, b corpusResult) *corpusRegress {
 
 // casesPath finds the per-case records of a corpus result next to its result file.
 func casesPath(dir string, c corpusResult) string {
+	if c.CasesFile != "" {
+		return filepath.Join(dir, c.CasesFile)
+	}
 	if c.Report == nil || c.Report.CasesFile == "" {
 		return ""
 	}
@@ -721,6 +728,9 @@ func regress(a, b stored, th thresholds) (*regressReport, error) {
 				return nil, err
 			}
 			r = regressCases(n, ra, rb)
+			if ca.CasesFile != "" && checkRecords(ca.Accuracy, ra) != nil || cb.CasesFile != "" && checkRecords(cb.Accuracy, rb) != nil {
+				r.NotComparable = append(r.NotComparable, "case records disagree with accuracy")
+			}
 		case ca.Report == nil && cb.Report == nil:
 			r = aggregateRegress(n, ca, cb)
 		default:

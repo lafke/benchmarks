@@ -108,7 +108,7 @@ func (owaspSuite) score(e *env, c *corpus, units []unit, res map[string]*unitRes
 		if !ok {
 			return nil, fmt.Errorf("%s: category %q has no rule in corpora.json", c.Labels.File, row.Category)
 		}
-		t.add(row.Category, row.Real, hits[row.Name][rule])
+		t.record(row.Name, row.Category, row.Real, hits[row.Name][rule], false, r)
 	}
 	t.acc.AnalysisIncomplete = r.incomplete
 	return t.result(), nil
@@ -173,7 +173,7 @@ func (cweCSVSuite) score(e *env, c *corpus, units []unit, res map[string]*unitRe
 					break
 				}
 			}
-			t.add(row.Category, row.Real, hit)
+			t.record(u.Name+"/"+row.Name, row.Category, row.Real, hit, false, r)
 		}
 	}
 	return t.result(), nil

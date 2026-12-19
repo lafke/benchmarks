@@ -467,7 +467,7 @@ go run ./cmd/bench -regress -base-dir results/v0.1.2 -head-dir results/v0.1.3 \
     -thresholds regression-thresholds.json -regress-json regress.json
 ```
 
-The check reads the per-case records written next to every Lafke corpus result
+The check reads the per-case records written next to every corpus result
 (`<result>.<corpus>.cases.jsonl`: id, label, outcome, analysis state and slices; no source and no
 findings). It lists the new false negatives and false positives, the cases that are fixed, the cases
 whose analysis no longer finishes, and the slices (language, CWE, framework and the others) where the
@@ -606,3 +606,11 @@ For recall-only suites such as Snyk VulnBench (Lafke's reading of the answer key
 `fp_defined: false` makes FP, TN, precision, FPR, F1 and Youden's J undefined.
 Their JSON values are `null` in totals and categories. Ignore any numeric placeholders
 in older reports. The regression report also suppresses the FPR change.
+
+External suites also write case records. Comparisons with older external results fall
+back to totals. A unit's incomplete state applies to all its records and does not
+identify the affected file. The original scoring rules still apply. For Lafke corpus
+and VulnBench, `miss_reason: off-location` means the expected weakness or type was
+seen outside the accepted locations. It remains a FN. A complete analysis with no
+matching detection reports `no-detection`. Analysis state is independent of the
+verdict, including unsupported, incomplete and safe-unscored cases.

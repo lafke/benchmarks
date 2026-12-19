@@ -34,6 +34,7 @@ type environment struct {
 }
 
 type corpusResult struct {
+	CasesFile   string                `json:"cases_file,omitempty"`
 	Diagnostics map[string]diagnostic `json:"diagnostics,omitempty"`
 	Name        string                `json:"name"`
 	Kind        string                `json:"kind"`
@@ -360,10 +361,18 @@ func run() error {
 			if err := writeSlicesCSV(filepath.Join(*out, rep.SlicesCSVFile), c.Name, rep); err != nil {
 				return fmt.Errorf("%s: %w", c.Name, err)
 			}
-			rep.CasesFile = name + "." + c.Name + ".cases.jsonl"
-			if err := writeCasesFile(filepath.Join(*out, rep.CasesFile), rep.caseRecords()); err != nil {
-				return fmt.Errorf("%s: %w", c.Name, err)
-			}
+		}
+		records := acc.records
+		cr.CasesFile = name + "." + c.Name + ".cases.jsonl"
+		if rep != nil {
+			rep.CasesFile = cr.CasesFile
+			records = rep.caseRecords()
+		}
+		if err := checkRecords(acc, records); err != nil {
+			return fmt.Errorf("%s: %w", c.Name, err)
+		}
+		if err := writeCasesFile(filepath.Join(*out, cr.CasesFile), records); err != nil {
+			return err
 		}
 		logf("%s: %s", c.Name, accRow(acc.counts, acc.FPDefined))
 

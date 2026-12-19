@@ -69,16 +69,17 @@ func (vulnbenchSuite) score(e *env, c *corpus, units []unit, res map[string]*uni
 		}
 		r := res[u.Name]
 		t.acc.AnalysisIncomplete += r.incomplete
-		for _, v := range key.Vulnerabilities {
+		for index, v := range key.Vulnerabilities {
 			types := []string{normType(v.Type)}
 			for _, a := range v.TypeAliases {
 				types = append(types, normType(a))
 			}
-			hit := false
+			hit, matched := false, false
 			for _, f := range r.findings {
 				if !slices.Contains(types, normType(ruleName(f.ID))) {
 					continue
 				}
+				matched = true
 				at := append([]loc{{f.File, f.Line}}, f.Trace...)
 				for _, p := range at {
 					for _, rel := range v.FilesRelated {
@@ -88,7 +89,7 @@ func (vulnbenchSuite) score(e *env, c *corpus, units []unit, res map[string]*uni
 					}
 				}
 			}
-			t.add(normType(v.Type), true, hit)
+			t.record(fmt.Sprintf("%s/%d/%s", u.Name, index, v.ID), normType(v.Type), true, hit, matched, r)
 		}
 	}
 	return t.result(), nil

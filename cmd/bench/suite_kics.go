@@ -166,7 +166,7 @@ func (kicsSuite) score(e *env, c *corpus, units []unit, res map[string]*unitResu
 			hit := slices.ContainsFunc(findings[cs.file], func(f finding) bool {
 				return cs.rules[f.ID] && cs.match.matches(f)
 			})
-			t.add(cs.cat, cs.real, hit)
+			t.record(cs.file, cs.cat, cs.real, hit, false, r)
 		}
 	}
 	return t.result(), nil

@@ -182,13 +182,15 @@ func (julietSuite) score(e *env, c *corpus, units []unit, res map[string]*unitRe
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range cases {
+	for _, key := range sortedKeys(cases) {
+		c := cases[key]
+		r := res[filepath.ToSlash(filepath.Dir(key))]
 		cat := "CWE" + strconv.Itoa(c.cwe)
 		if c.hasBad {
-			t.add(cat, true, c.hitBad)
+			t.record(key+"#bad", cat, true, c.hitBad, false, r)
 		}
 		if c.hasGood {
-			t.add(cat, false, c.hitGood)
+			t.record(key+"#good", cat, false, c.hitGood, false, r)
 		}
 	}
 	return t.result(), nil
