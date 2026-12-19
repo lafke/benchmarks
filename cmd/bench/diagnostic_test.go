@@ -22,3 +22,17 @@ func TestLafkeDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineFailureKeepsOutputState(t *testing.T) {
+	skipWithoutShell(t)
+	dir := t.TempDir()
+	exe := writeScript(t, dir, "failure", "echo 'lafke: engine failed: exit status 9 /private' >&2; exit 2")
+	r, err := analyze(exe, &corpus{}, unit{Dir: dir}, time.Second, true)
+	if err != nil || r.diag.Kind != "empty_stdout" || r.diag.Stderr != "engine failed" || *r.diag.Exit != 2 {
+		t.Fatal(r, err)
+	}
+	status := "engine: /home/private/lafke-engine (start engine: /home/private/a: permission denied)\ninstalled in /home/a private/engine:"
+	if strings.Contains(publicStatus(status), "private") || strings.Contains(parseToolInfo("lafke", "dev", status).Engine, "private") {
+		t.Fatal("status leaked paths")
+	}
+}

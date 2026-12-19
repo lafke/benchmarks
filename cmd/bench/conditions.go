@@ -222,6 +222,9 @@ func parseToolInfo(name, version, status string) toolInfo {
 		if v, ok := strings.CutPrefix(l, "engine:"); ok {
 			path := statusPath(l)
 			rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), path))
+			if rest != "" && !safeVersion.MatchString(rest) {
+				rest = "(unavailable)"
+			}
 			info.Engine = strings.TrimSpace(path[strings.LastIndexAny(path, `\/`)+1:] + " " + rest)
 			if i, j := strings.LastIndex(rest, "("), strings.LastIndex(rest, ")"); i >= 0 && j > i {
 				info.EngineVersion = rest[i+1 : j]
@@ -266,7 +269,7 @@ func fileDigest(path string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-var absPathRe = regexp.MustCompile(`^(/|[A-Za-z]:[\\/])`)
+var safeVersion = regexp.MustCompile(`^\([a-zA-Z0-9_.+~-]+\)$`)
 
 // publicStatus keeps the output of lafke engine status without the paths of this machine: each
 // absolute path is cut down to its last element, so that a result can be shared.
@@ -277,20 +280,17 @@ func publicStatus(status string) string {
 			lines[i] = "engine: " + parseToolInfo("", "", l).Engine
 			continue
 		}
-		words := strings.Split(l, " ")
-		for j, w := range words {
-			if absPathRe.MatchString(w) {
-				trail := ""
-				if strings.HasSuffix(w, ":") {
-					w, trail = strings.TrimSuffix(w, ":"), ":"
-				}
-				if k := strings.LastIndexAny(w, `/\`); k >= 0 {
-					w = w[k+1:]
-				}
-				words[j] = w + trail
-			}
+		if strings.HasPrefix(l, "installed in ") {
+			lines[i] = "installed in engine:"
+			continue
 		}
-		lines[i] = strings.Join(words, " ")
+		if strings.HasPrefix(l, "protocol:") {
+			lines[i] = fmt.Sprintf("protocol: %d", parseToolInfo("", "", l).Protocol)
+			continue
+		}
+		if !safeVersion.MatchString("(" + strings.TrimSpace(l) + ")") {
+			lines[i] = ""
+		}
 	}
 	return strings.Join(lines, "\n")
 }

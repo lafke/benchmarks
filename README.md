@@ -650,3 +650,8 @@ gaps and occurrence counts by stable limitation name. Categories overlap. Report
 projection completeness and unknown memory effects separately. Missing data is unknown.
 This requires a producer in the engine and a separate CLI export or research adapter.
 The current runner never infers these counts from ordinary scan results.
+
+An engine error phrase such as `engine failed` and the CLI output state are
+independent. An empty report can carry both `empty_stdout` and an engine error.
+The exit code belongs to the CLI. Engine status errors and installation paths are
+removed from stored version information.

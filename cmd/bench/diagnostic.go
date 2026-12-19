@@ -28,8 +28,9 @@ func (s *stderrSummary) Write(p []byte) (int, error) {
 	if s.Stderr == "" {
 		s.Stderr = "[redacted]"
 	}
-	for _, phrase := range []string{"permission denied", "no such file or directory", "out of memory", "invalid engine response", "engine not found", "analysis stopped before completion", "deadline exceeded"} {
-		if strings.Contains(strings.ToLower(string(p)), phrase) {
+	lower := strings.ToLower(string(p))
+	for _, phrase := range []string{"engine failed", "start engine", "run engine", "permission denied", "no such file or directory", "out of memory", "invalid engine response", "engine not found", "analysis stopped before completion", "deadline exceeded"} {
+		if strings.Contains(lower, phrase) {
 			s.Stderr = phrase
 			break
 		}
