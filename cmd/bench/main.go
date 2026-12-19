@@ -34,17 +34,18 @@ type environment struct {
 }
 
 type corpusResult struct {
-	Name     string               `json:"name"`
-	Kind     string               `json:"kind"`
-	Repo     string               `json:"repo"`
-	Rev      string               `json:"rev"`
-	Command  []string             `json:"command"`
-	Units    int                  `json:"units"`
-	Wall     *stats               `json:"wall_seconds,omitempty"`
-	RSS      *stats               `json:"peak_rss_mib,omitempty"`
-	Accuracy *accuracy            `json:"accuracy,omitempty"`
-	Samples  map[string][]float64 `json:"samples,omitempty"`
-	Report   *corpusReport        `json:"lafke_corpus,omitempty"` // what a suite reports beyond the accuracy
+	Diagnostics map[string]diagnostic `json:"diagnostics,omitempty"`
+	Name        string                `json:"name"`
+	Kind        string                `json:"kind"`
+	Repo        string                `json:"repo"`
+	Rev         string                `json:"rev"`
+	Command     []string              `json:"command"`
+	Units       int                   `json:"units"`
+	Wall        *stats                `json:"wall_seconds,omitempty"`
+	RSS         *stats                `json:"peak_rss_mib,omitempty"`
+	Accuracy    *accuracy             `json:"accuracy,omitempty"`
+	Samples     map[string][]float64  `json:"samples,omitempty"`
+	Report      *corpusReport         `json:"lafke_corpus,omitempty"` // what a suite reports beyond the accuracy
 	// Conditions are the parts that decide whether the accuracy of this corpus compares with
 	// another result's; see conditions.go.
 	Conditions map[string]string `json:"conditions,omitempty"`
@@ -260,6 +261,14 @@ func run() error {
 		c := selected[i]
 		start := time.Now()
 		u, err := suites[c.Kind].prepare(e, c)
+		if err == nil && len(u) == 0 {
+			err = os.ErrNotExist
+		}
+		if err != nil {
+			if save := failureRecord(*out, run0, c.Name, "", preparationError(err)); save != nil {
+				return save
+			}
+		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
@@ -297,6 +306,9 @@ func run() error {
 			r, err = analyze(*lafke, c, u, *unitTimeout, tolerant)
 		}
 		if err != nil {
+			if save := failureRecord(*out, run0, c.Name, u.Name, r.diag); save != nil {
+				return save
+			}
 			return err
 		}
 		mu.Lock()
@@ -320,12 +332,18 @@ func run() error {
 	}
 
 	for i, c := range selected {
-		cr := corpusResult{Name: c.Name, Kind: c.Kind, Repo: c.Repo, Rev: c.Rev, Command: append([]string{*lafke}, c.Command...), Units: len(units[i])}
+		cr := corpusResult{Name: c.Name, Kind: c.Kind, Repo: c.Repo, Rev: c.Rev, Command: append([]string{filepath.Base(*lafke)}, c.Command...), Units: len(units[i])}
 		acc, rep, err := scoreCorpus(e, c, units[i], results[i])
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
-		for _, r := range results[i] {
+		for key, r := range results[i] {
+			if r.diag.Kind != "" || r.diag.StderrBytes > 0 {
+				if cr.Diagnostics == nil {
+					cr.Diagnostics = map[string]diagnostic{}
+				}
+				cr.Diagnostics[key] = r.diag
+			}
 			if r.timedOut {
 				acc.TimedOut++
 			}

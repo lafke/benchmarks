@@ -50,6 +50,9 @@ func parseFindings(report []byte, prefix string) ([]finding, int, error) {
 	if err := json.Unmarshal(report, &rep); err != nil {
 		return nil, 0, fmt.Errorf("parse the lafke report: %w", err)
 	}
+	if rep.Findings == nil {
+		return nil, 0, errUnreadable
+	}
 	norm := func(f string) string {
 		f = filepath.ToSlash(f)
 		if prefix != "" {
@@ -60,6 +63,9 @@ func parseFindings(report []byte, prefix string) ([]finding, int, error) {
 	var out []finding
 	incomplete := 0
 	for _, f := range rep.Findings {
+		if f.ID == "" {
+			return nil, 0, errUnreadable
+		}
 		switch f.ID {
 		case "sast:analysis-incomplete":
 			incomplete++

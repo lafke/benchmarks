@@ -113,7 +113,11 @@ esac
 		{"crash", false, true, 0, 0, false, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			r, err := analyze(script, c, unit{Name: tt.name, Dir: "/cases/" + tt.name}, 300*time.Millisecond, tt.tolerant)
+			target := filepath.Join(t.TempDir(), tt.name)
+			if err := os.Mkdir(target, 0700); err != nil {
+				t.Fatal(err)
+			}
+			r, err := analyze(script, c, unit{Name: tt.name, Dir: target}, 300*time.Millisecond, tt.tolerant)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("error %v, want error %v", err, tt.wantErr)
 			}

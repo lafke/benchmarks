@@ -32,13 +32,20 @@ func measureStats(lafke string, args []string, capture, incomplete bool, timeout
 	cmd := exec.CommandContext(ctx, exe, argv...)
 	// lafke starts the engine, so on a timeout the whole process group is killed.
 	killGroupOnCancel(cmd)
+	var stderr stderrSummary
+	cmd.Stderr = &stderr
 	var buf bytes.Buffer
 	if capture {
 		cmd.Stdout = &buf
 	}
 	start := time.Now()
 	err := cmd.Run()
-	st := runStats{Wall: time.Since(start).Seconds()}
+	code := -1
+	if cmd.ProcessState != nil {
+		code = cmd.ProcessState.ExitCode()
+	}
+	stderr.Exit = &code
+	st := runStats{Wall: time.Since(start).Seconds(), diag: stderr.diagnostic}
 	if ctx.Err() != nil {
 		return st, nil, errTimeout
 	}
@@ -46,7 +53,7 @@ func measureStats(lafke string, args []string, capture, incomplete bool, timeout
 		err = nil
 	}
 	if err != nil {
-		return runStats{}, nil, fmt.Errorf("lafke %s: %w", strings.Join(args, " "), err)
+		return st, nil, fmt.Errorf("lafke: %w", err)
 	}
 	if ps := cmd.ProcessState; ps != nil {
 		st.CPU = (ps.UserTime() + ps.SystemTime()).Seconds()

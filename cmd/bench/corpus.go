@@ -120,6 +120,7 @@ type unit struct {
 }
 
 type unitResult struct {
+	diag       diagnostic
 	findings   []finding
 	incomplete int
 	timedOut   bool   // lafke did not finish in time; the unit has no findings

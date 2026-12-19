@@ -39,6 +39,7 @@ type toolOutput struct {
 
 // runStats are the time and memory one run of a tool took.
 type runStats struct {
+	diag diagnostic
 	Wall float64 // seconds
 	CPU  float64 // seconds, user plus system, children included
 	RSS  float64 // MiB, peak, children included
@@ -134,15 +135,39 @@ func (a *lafkeAdapter) Analyze(ctx context.Context, in toolInput) (toolOutput, e
 		timeout = time.Until(deadline)
 	}
 	args := append(append([]string{}, a.command...), in.Dir, "--format", "json", "--fail-on", "critical")
+	if _, err := os.Stat(in.Dir); os.IsNotExist(err) {
+		d := diagnostic{Kind: "missing_target"}
+		return toolOutput{Stats: runStats{diag: d}}, d.failure()
+	}
 	st, report, err := measureStats(a.exe, args, true, true, timeout)
-	if err != nil {
-		return toolOutput{}, err
+	out := toolOutput{Stats: st}
+	d := &out.Stats.diag
+	switch {
+	case errors.Is(err, errTimeout):
+		d.Kind = "timeout"
+		return out, err
+	case err != nil:
+		d.Kind = "execution_failed"
+	case len(bytes.TrimSpace(report)) == 0:
+		d.Kind = "empty_stdout"
+	case !json.Valid(report):
+		d.Kind = "invalid_json"
+	default:
+		out.Findings, out.Incomplete, err = parseFindings(report, in.Prefix)
+		switch {
+		case err != nil:
+			d.Kind = "invalid_report"
+		case out.Incomplete > 0:
+			d.Kind = "incomplete"
+			d.Incomplete = out.Incomplete
+			return out, nil
+		case *d.Exit == 2:
+			d.Kind = "execution_failed"
+		default:
+			return out, nil
+		}
 	}
-	fs, incomplete, err := parseFindings(report, in.Prefix)
-	if err != nil {
-		return toolOutput{}, err
-	}
-	return toolOutput{Findings: fs, Incomplete: incomplete, Stats: st}, nil
+	return out, d.failure()
 }
 
 // ---- semgrep ----
@@ -449,17 +474,23 @@ func analyzeWith(a toolAdapter, u unit, language, prefix string, timeout time.Du
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	out, err := a.Analyze(ctx, toolInput{Dir: u.Dir, Prefix: prefix, Language: language})
+	r := &unitResult{diag: out.Stats.diag, wall: out.Stats.Wall, cpu: out.Stats.CPU, rss: out.Stats.RSS}
 	switch {
 	case errors.Is(err, errTimeout):
-		logf("%s: timed out after %s, scored without findings", u.Name, timeout)
-		return &unitResult{timedOut: true, wall: timeout.Seconds()}, nil
+		r.timedOut = true
+		r.diag.Kind = "timeout"
 	case err == nil:
-		return &unitResult{findings: out.Findings, incomplete: out.Incomplete, wall: out.Stats.Wall, cpu: out.Stats.CPU, rss: out.Stats.RSS}, nil
-	case tolerant:
-		logf("%s: not analyzed: %s", u.Name, failureText(err))
-		return &unitResult{failed: failureText(err)}, nil
+		r.findings, r.incomplete = out.Findings, out.Incomplete
+	default:
+		if r.diag.Kind == "" {
+			r.diag.Kind = "execution_failed"
+		}
+		r.failed = failureText(err)
+		if !tolerant {
+			return r, fmt.Errorf("%s: %w", u.Name, err)
+		}
 	}
-	return nil, fmt.Errorf("%s: %w", u.Name, err)
+	return r, nil
 }
 
 // analyzeUnit is analyzeWith for a unit of a corpus: the language is read from the case, when the
@@ -471,7 +502,7 @@ func analyzeUnit(a toolAdapter, c *corpus, u unit, timeout time.Duration, tolera
 	}
 	r, err := analyzeWith(a, u, language, u.Prefix, timeout, tolerant)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", c.Name, err)
+		return r, fmt.Errorf("%s: %w", c.Name, err)
 	}
 	return r, nil
 }

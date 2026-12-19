@@ -591,3 +591,13 @@ and publish a complete checkout or verified export by rename. Different revision
 sparse selections use separate keys. Existing verified exports remain readable. A dirty
 checkout fails closed. Use a fresh cache or remove damaged entries with all readers stopped.
 Use separate machines or run sequentially for performance measurements.
+
+### Failure evidence
+
+`corpora[].diagnostics` maps unit names to execution details. A missing target, a failed
+process, empty stdout, malformed JSON, an invalid report, a timeout and incomplete analysis
+have distinct kinds. Exit codes remain available even for unusable output. A process that
+did not exit normally has code -1. Stderr retains its byte count and only recognized error
+phrases. Other text is redacted because it may contain paths, credentials or source.
+Fatal preparation and analysis errors write separate `failure-*.jsonl` records with run
+conditions. They do not enter the history as completed evaluations.
