@@ -97,3 +97,23 @@ exit %d`, tc.detail, tc.stdout, tc.exit))
 		}
 	}
 }
+
+func TestLegacyCannotEstablishCompletion(t *testing.T) {
+	for _, outcome := range []string{"", "unknown"} {
+		r := &unitResult{diag: diagnostic{Coverage: &sourceCoverage{Status: "legacy", Outcome: outcome}}}
+		if v := judge(nil, &exportedCase{Status: "safe"}, r); v.Outcome != outcomeUnscored {
+			t.Fatal(v)
+		}
+	}
+}
+
+func TestPartialUnitKeepsDetections(t *testing.T) {
+	r := &unitResult{diag: diagnostic{Coverage: &sourceCoverage{Status: "partial", Outcome: "partial", Files: map[string]int{"analyzed": 10, "incomplete": 1}}}}
+	tally := newTally(true)
+	for i, want := range []string{outcomeTP, outcomeFN, outcomeFP, outcomeUnscored} {
+		tally.record(want, "x", i < 2, i%2 == 0, false, r)
+		if rec := tally.acc.records[i]; rec.Analysis != analysisIncomplete || rec.Outcome != want {
+			t.Fatal(rec)
+		}
+	}
+}

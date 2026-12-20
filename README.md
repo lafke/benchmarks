@@ -672,12 +672,23 @@ for the runner's state and `outcome` for the scored verdict.
 | `failed` | `error` |
 | Absent on older versions | Use available status, markers and process evidence. A CLI without the flag uses the original report alone. |
 
+A `partial` report can reflect unresolved imports, exports, calls or solver gaps.
+The CLI uses `incomplete` for explicit incomplete or unchecked markers and
+for stops other than a deadline or cancellation. Neither outcome identifies
+which case a limitation affects. A `legacy` status cannot establish completion,
+even when an older CLI omits the outcome. The outcome `unknown` describes
+analysis evidence and is independent of an unknown ground-truth label.
+
 A process timeout or failure takes precedence. A requested but unreadable detail
 report cannot establish completion. Unsupported units remain `unsupported`.
 Only a completed, unflagged safe case counts as TN. Other unflagged safe cases
 are `safe-unscored` and remain labeled. For external suites this applies to the
 whole unit, since the runner cannot locate the affected cases from counts alone.
-A partial unit may therefore lose many TNs even when its detections are unchanged.
+A case marked `incomplete` in such a unit lacks proof of completion. It may
+have been analyzed successfully. File counts cannot prove that a case or its
+dependencies escaped the limitation. Matching detections still count as TP
+or FP, and missed vulnerable cases remain FN. A partial unit may therefore
+lose many TNs even when its detections are unchanged.
 The historical `analysis_incomplete` count includes only `sast:analysis-incomplete`
 markers. Never add file counts to it.
 

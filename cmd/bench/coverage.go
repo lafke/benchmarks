@@ -137,7 +137,7 @@ func (c *sourceCoverage) analysisState() string {
 		return analysisError
 	case c.Outcome == "timeout":
 		return analysisTimeout
-	case c.Status == "partial", c.Status == "stopped", c.Status == "unavailable", c.CountsUnavailable, c.StopReason != "":
+	case c.Status == "legacy", c.Status == "partial", c.Status == "stopped", c.Status == "unavailable", c.CountsUnavailable, c.StopReason != "":
 		return analysisIncomplete
 	case c.Outcome != "" && c.Outcome != "complete":
 		return analysisIncomplete
