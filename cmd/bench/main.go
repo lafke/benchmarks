@@ -242,7 +242,7 @@ func run() error {
 	run0 := runInfo{
 		MemoryLimit: *memLimit, Tool: toolInfo0, Benchmark: benchRevision(),
 		Runs: *runs, Jobs: *jobs, UnitTimeoutSeconds: unitTimeout.Seconds(), Tier: *tier, Corpora: corpusNames,
-		Scoring: scoringInfo{Scheme: metricsScheme, LocationToleranceLines: *tolerance, CWEGroupsSHA256: cweGroupsDigest(cfg.CWEGroups)},
+		Scoring: scoringInfo{Scheme: scoringScheme, LocationToleranceLines: *tolerance, CWEGroupsSHA256: cweGroupsDigest(cfg.CWEGroups)},
 	}
 	startupError := func(kind string, err error) error {
 		d := diagnostic{Kind: kind}

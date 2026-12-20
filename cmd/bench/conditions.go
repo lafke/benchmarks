@@ -31,6 +31,10 @@ import (
 // know how to read; a file without one was written before it was recorded, and is read as it was.
 const resultSchema = 2
 
+// Version the rules that produce verdicts separately from the formulas
+// that aggregate them in the Lafke corpus metrics block.
+const scoringScheme = "analysis-state-aware/2"
+
 // scoringInfo records how a finding is matched to a case and which scheme computed the metrics.
 type scoringInfo struct {
 	Scheme                 string `json:"scheme"`
@@ -81,6 +85,10 @@ type runInfo struct {
 	Scoring            scoringInfo `json:"scoring"`
 }
 
+func (s scoringInfo) condition() string {
+	return fmt.Sprintf("%s/tolerance=%d", s.Scheme, s.LocationToleranceLines)
+}
+
 // conditionsOf names the parts that decide whether the accuracy of a corpus compares with another.
 func conditionsOf(c *corpus, rep *corpusReport, run runInfo) map[string]string {
 	out := map[string]string{
@@ -90,7 +98,7 @@ func conditionsOf(c *corpus, rep *corpusReport, run runInfo) map[string]string {
 		"command":              strings.Join(c.Command, " "),
 		"memory_limit_mib":     strconv.Itoa(run.MemoryLimit),
 		"unit_timeout_seconds": strconv.FormatFloat(run.UnitTimeoutSeconds, 'f', -1, 64),
-		"scoring":              fmt.Sprintf("%s/tolerance=%d", run.Scoring.Scheme, run.Scoring.LocationToleranceLines),
+		"scoring":              run.Scoring.condition(),
 		"cwe_groups":           run.Scoring.CWEGroupsSHA256,
 	}
 	entry := *c
@@ -135,9 +143,15 @@ func (c corpusResult) conditions() map[string]string {
 }
 
 // diffConditions names the parts that two sets of conditions both have and that differ. A part
-// that only one side recorded is unknown, not different.
+// that only one side recorded is unknown. A versioned completion policy
+// requires positive evidence that both sides used the same policy.
 func diffConditions(a, b map[string]string) []string {
 	var out []string
+	left, hasLeft := a["scoring"]
+	right, hasRight := b["scoring"]
+	if hasLeft != hasRight && (strings.HasPrefix(left, scoringScheme+"/") || strings.HasPrefix(right, scoringScheme+"/")) {
+		out = append(out, "scoring")
+	}
 	for k, v := range a {
 		if w, ok := b[k]; ok && v != w {
 			out = append(out, k)
@@ -151,6 +165,9 @@ var hexDigestRe = regexp.MustCompile(`^[0-9a-f]{32,}$`)
 
 // conditionValue is a condition as it is shown: a digest is cut to the start that tells it apart.
 func conditionValue(v string) string {
+	if v == "" {
+		return "unrecorded"
+	}
 	if hexDigestRe.MatchString(v) {
 		return v[:12]
 	}
@@ -179,6 +196,32 @@ func timingParts(e environment) map[string]string {
 func checkResultSchema(name string, r result) error {
 	if r.Schema > resultSchema {
 		return fmt.Errorf("%s: result_schema %d is newer than this program reads (%d)", name, r.Schema, resultSchema)
+	}
+	for _, c := range r.Corpora {
+		recorded := c.Conditions["scoring"]
+		current := r.Run != nil && r.Run.Scoring.Scheme == scoringScheme
+		if current || strings.HasPrefix(recorded, scoringScheme+"/") {
+			if !current || recorded != r.Run.Scoring.condition() {
+				return fmt.Errorf("%s: missing or inconsistent scoring scheme for %s", name, c.Name)
+			}
+		}
+	}
+	return nil
+}
+
+// Some runners wrote engine_info and still stamped /1 during the change
+// to unit-level completion. Isolate those files from original /1 results.
+// This is a comparison key only. Never upgrade historical results to /2.
+func (r *result) prepareComparison(name string) error {
+	if err := checkResultSchema(name, *r); err != nil {
+		return err
+	}
+	if r.Run != nil && r.Run.Tool.EngineInfo != "" && r.Run.Scoring.Scheme == "analysis-state-aware/1" {
+		for i := range r.Corpora {
+			c := &r.Corpora[i]
+			c.Conditions = c.conditions()
+			c.Conditions["scoring"] = "transition/" + c.Conditions["scoring"]
+		}
 	}
 	return nil
 }

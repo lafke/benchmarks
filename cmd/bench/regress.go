@@ -734,6 +734,10 @@ func regress(a, b stored, th thresholds) (*regressReport, error) {
 			continue
 		}
 		cb := ib[n]
+		if diff := describeDiff(ca.conditions(), cb.conditions()); len(diff) > 0 {
+			rep.Corpora = append(rep.Corpora, &corpusRegress{Name: n, NotComparable: []string{"scored under other conditions: " + strings.Join(diff, ", ")}})
+			continue
+		}
 		var r *corpusRegress
 		pa, pb := ca.caseFile(), cb.caseFile()
 		switch {
@@ -751,9 +755,6 @@ func regress(a, b stored, th thresholds) (*regressReport, error) {
 			r = aggregateRegress(n, ca, cb)
 		default:
 			r = &corpusRegress{Name: n, NotComparable: []string{"a result has no per-case records (cases file), so the cases cannot be matched; run both again with this version"}}
-		}
-		if diff := describeDiff(ca.conditions(), cb.conditions()); len(diff) > 0 {
-			r.NotComparable = append(r.NotComparable, "scored under other conditions: "+strings.Join(diff, ", "))
 		}
 		for _, side := range []struct {
 			name string

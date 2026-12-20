@@ -294,8 +294,9 @@ whose label, weakness, category, pair and metadata are canary strings, and fails
 
 ## Metrics
 
-Three schemes read the same verdicts. The scheme is recorded in the result as
-`analysis-state-aware/1`, and results of another scheme are not compared.
+Three summaries read the same verdicts. The aggregation formulas in
+`lafke_corpus.metrics.scheme` remain `analysis-state-aware/1`. Use the scoring
+version below to identify how the runner produced those verdicts.
 
 | Scheme | A case without a finished analysis | Answers |
 | --- | --- | --- |
@@ -331,6 +332,38 @@ one file, a hard-negative technique); none is simple, one moderate, more complex
 
 ## Reproducibility
 
+### Scoring versions
+
+The file layout remains `result_schema: 2`. The runner writes
+`analysis-state-aware/2` to `run.scoring.scheme` and includes the same
+version and location tolerance in each corpus's `conditions.scoring`.
+Version 2 requires completion evidence for a TN when a source report is
+requested. It applies the unit's state to all its cases. Version 1 could
+count unflagged safe cases as TN despite a partial analysis.
+
+Older files remain readable. Some transitional runners recorded version 1
+with `run.tool.engine_info` while completion rules were changing. For
+comparison only, the reader isolates these files under `transition/`.
+That field identifies a generation of reports, not the exact rules used by
+each build. Do not infer version 2 from old counts or relabel old files.
+Check the runner revision before interpreting comparisons within that group.
+
+A missing version cannot match version 2. Conflicting run and corpus
+versions or tolerances invalidate a version 2 file. Different scoring
+conditions suppress comparisons, including cross-tool comparisons.
+The regression command exits 2 before computing case changes for an
+incompatible corpus. It exits 1 for a threshold violation on comparable
+runs and 0 for a successful check. The regression workflow builds one
+runner revision for both sides and propagates these exit codes.
+
+To migrate, keep the previous directory intact. Run the same pinned inputs
+and binaries with the new runner into a fresh directory. Check the digests,
+limits, labels, flags and analysis evidence separately. Use that directory
+as the baseline for subsequent runs of the same scoring version. A change
+in completion accounting alone cannot demonstrate a detection regression.
+
+### Recorded conditions
+
 A result records two kinds of thing, and they are kept apart.
 
 - **Versions** say what was measured: the tool and its version (for Lafke also the engine, its
@@ -351,7 +384,7 @@ both call themselves `dev`; the result keeps no path of the machine it ran on.
 The comparison commands compare only what was scored under the same conditions. A corpus that differs
 in a recorded condition both results have is listed under "Not compared" with the condition and its
 value on both sides, and times of two machines are not compared. Results written before conditions were
-recorded are compared on the revision, the command and the digests they have. The regression check
+recorded can still be compared with each other on the revision, command and available digests. The regression check
 (below) refuses in the same cases, and also when one side is a directory of results made by more than
 one tool version. An export with holdout cases is refused, and nothing here reads or writes a holdout
 key.

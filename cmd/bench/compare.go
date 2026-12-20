@@ -42,7 +42,7 @@ func loadStored(dir string) ([]stored, error) {
 		if err := json.Unmarshal(data, &s.result); err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
-		if err := checkResultSchema(f, s.result); err != nil {
+		if err := s.result.prepareComparison(f); err != nil {
 			return nil, err
 		}
 		all = append(all, s)
@@ -330,7 +330,7 @@ func loadRun(dir string) (stored, error) {
 		if err := json.Unmarshal(data, &r); err != nil {
 			return stored{}, fmt.Errorf("%s: %w", f, err)
 		}
-		if err := checkResultSchema(f, r); err != nil {
+		if err := r.prepareComparison(f); err != nil {
 			return stored{}, err
 		}
 		for _, c := range r.Corpora {
